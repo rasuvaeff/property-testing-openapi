@@ -33,7 +33,7 @@ final readonly class CaseShape
             throw new InvalidCase('Case "operationKey" must be a string');
         }
         foreach (self::PARAMETER_MAPS as $key) {
-            if (!is_array($case[$key])) {
+            if (!is_array($case[$key] ?? null)) {
                 throw new InvalidCase(sprintf('Case "%s" must be a map of parameter values', $key));
             }
         }
