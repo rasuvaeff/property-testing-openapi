@@ -65,6 +65,7 @@ final readonly class FormBodies
      */
     private function explodedObjectsWithoutExtras(array $schema, mixed $encoding): array
     {
+        /** @var array<array-key, mixed> $properties */
         $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         foreach (array_keys($properties) as $name) {
             $property = $properties[$name];
@@ -75,12 +76,17 @@ final readonly class FormBodies
             if (!SchemaShape::isObject($property)) {
                 continue;
             }
+            /** @var array<array-key, mixed> $configuration */
             $configuration = is_array($encoding) && is_array($encoding[$name] ?? null) ? $encoding[$name] : [];
             if (($configuration['explode'] ?? true) !== true) {
                 continue;
             }
-            $declared = is_array($property['properties'] ?? null) ? count($property['properties']) : 0;
-            $minimum = is_int($property['minProperties'] ?? null) ? $property['minProperties'] : 0;
+            /** @var array<array-key, mixed> $declaredProperties */
+            $declaredProperties = is_array($property['properties'] ?? null) ? $property['properties'] : [];
+            $declared = count($declaredProperties);
+            /** @var int|null $minProperties */
+            $minProperties = $property['minProperties'] ?? null;
+            $minimum = is_int($minProperties) ? $minProperties : 0;
             if ($minimum > $declared) {
                 throw UnsupportedGeneration::forSchema(sprintf('form property "%s" is an exploded object whose minProperties %d cannot be met by its %d declared properties, and its wire form carries no undeclared member', (string) $name, $minimum, $declared));
             }
@@ -97,7 +103,9 @@ final readonly class FormBodies
      */
     private function nonEmptyRequiredProperties(array $schema): array
     {
+        /** @var array<array-key, mixed> $required */
         $required = is_array($schema['required'] ?? null) ? $schema['required'] : [];
+        /** @var array<array-key, mixed> $properties */
         $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         foreach ($required as $name) {
             if (!is_string($name)) {

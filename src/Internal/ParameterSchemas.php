@@ -190,7 +190,9 @@ final readonly class ParameterSchemas
             throw UnsupportedGeneration::forSchema('a parameter cannot carry a null const');
         }
         if (is_array($schema['enum'] ?? null)) {
-            $members = array_values(array_filter($schema['enum'], static fn(mixed $member): bool => $member !== null));
+            /** @var array<array-key, mixed> $enum */
+            $enum = $schema['enum'];
+            $members = array_values(array_filter($enum, static fn(mixed $member): bool => $member !== null));
             if ($members === []) {
                 throw UnsupportedGeneration::forSchema('a parameter enum needs a non-null member');
             }
@@ -206,9 +208,11 @@ final readonly class ParameterSchemas
             $schema = $this->headerMember($schema, $header === 'delimited');
         }
         foreach (['items', 'additionalProperties', 'not'] as $keyword) {
-            if (is_array($schema[$keyword] ?? null) && !array_is_list($schema[$keyword])) {
+            /** @var array<array-key, mixed>|null $raw */
+            $raw = $schema[$keyword] ?? null;
+            if (is_array($raw) && !array_is_list($raw)) {
                 /** @var array<string, mixed> $nested */
-                $nested = $schema[$keyword];
+                $nested = $raw;
                 $schema[$keyword] = $this->rewrite($nested, $path, $separator, $header);
             }
         }
@@ -225,11 +229,13 @@ final readonly class ParameterSchemas
             $schema['properties'] = $properties;
         }
         foreach (['allOf', 'anyOf', 'oneOf'] as $keyword) {
-            if (!is_array($schema[$keyword] ?? null) || !array_is_list($schema[$keyword])) {
+            /** @var array<array-key, mixed>|null $raw */
+            $raw = $schema[$keyword] ?? null;
+            if (!is_array($raw) || !array_is_list($raw)) {
                 continue;
             }
             /** @var list<mixed> $branches */
-            $branches = $schema[$keyword];
+            $branches = $raw;
             $schema[$keyword] = array_map(function (mixed $branch) use ($path, $separator, $header): mixed {
                 if (!is_array($branch) || array_is_list($branch)) {
                     return $branch;
@@ -253,7 +259,9 @@ final readonly class ParameterSchemas
             throw UnsupportedGeneration::forSchema('path parameter const cannot be carried by a template segment');
         }
         if (is_array($schema['enum'] ?? null)) {
-            $safe = array_values(array_filter($schema['enum'], $this->isPathSafe(...)));
+            /** @var array<array-key, mixed> $enum */
+            $enum = $schema['enum'];
+            $safe = array_values(array_filter($enum, $this->isPathSafe(...)));
             if ($safe === []) {
                 throw UnsupportedGeneration::forSchema('no path parameter enum member can be carried by a template segment');
             }
@@ -262,7 +270,9 @@ final readonly class ParameterSchemas
         if (!$this->isStringSchema($schema)) {
             return $schema;
         }
-        $format = is_string($schema['format'] ?? null) ? $schema['format'] : null;
+        /** @var string|null $rawFormat */
+        $rawFormat = $schema['format'] ?? null;
+        $format = is_string($rawFormat) ? $rawFormat : null;
         if ($format !== null && in_array($format, self::SLASH_FORMATS, strict: true)) {
             throw UnsupportedGeneration::forSchema(sprintf('path parameter format "%s" always carries a slash', $format));
         }
@@ -325,7 +335,9 @@ final readonly class ParameterSchemas
             throw UnsupportedGeneration::forSchema(sprintf('a delimited parameter const cannot contain "%s"', $separator));
         }
         if (is_array($schema['enum'] ?? null)) {
-            $safe = array_values(array_filter($schema['enum'], fn(mixed $member): bool => $this->isSeparatorSafe($member, $separator)));
+            /** @var array<array-key, mixed> $enum */
+            $enum = $schema['enum'];
+            $safe = array_values(array_filter($enum, fn(mixed $member): bool => $this->isSeparatorSafe($member, $separator)));
             if ($safe === []) {
                 throw UnsupportedGeneration::forSchema(sprintf('no delimited parameter enum member can avoid "%s"', $separator));
             }
@@ -350,7 +362,9 @@ final readonly class ParameterSchemas
             throw UnsupportedGeneration::forSchema('a header const cannot be carried by a field value as sent');
         }
         if (is_array($schema['enum'] ?? null)) {
-            $safe = array_values(array_filter($schema['enum'], fn(mixed $member): bool => $this->isHeaderSafe($member, $delimited)));
+            /** @var array<array-key, mixed> $enum */
+            $enum = $schema['enum'];
+            $safe = array_values(array_filter($enum, fn(mixed $member): bool => $this->isHeaderSafe($member, $delimited)));
             if ($safe === []) {
                 throw UnsupportedGeneration::forSchema('no header enum member can be carried by a field value as sent');
             }
@@ -367,7 +381,10 @@ final readonly class ParameterSchemas
             return true;
         }
         if (is_array($schema['type'] ?? null)) {
-            return in_array('string', $schema['type'], strict: true);
+            /** @var array<array-key, mixed> $type */
+            $type = $schema['type'];
+
+            return in_array('string', $type, strict: true);
         }
 
         return !array_key_exists('type', $schema) && (array_key_exists('format', $schema) || array_key_exists('pattern', $schema) || array_key_exists('minLength', $schema) || array_key_exists('maxLength', $schema));

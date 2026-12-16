@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile;
 
+use DateTimeImmutable;
 use Rasuvaeff\OpenApiContract\SchemaCheck;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
@@ -147,10 +148,10 @@ final readonly class ScalarArbitraries
             'email' => Gen::email(),
             'ipv4' => Gen::ipv4(),
             'uri', 'uri-reference', 'url' => Gen::url(),
-            'date-time' => Gen::map(Gen::datetime(), static function (mixed $value): string {
+            'date-time' => Gen::map(Gen::datetime(), static function (DateTimeImmutable $value): string {
                 return $value->format(DATE_RFC3339_EXTENDED);
             }),
-            'date' => Gen::map(Gen::datetime(), static function (mixed $value): string {
+            'date' => Gen::map(Gen::datetime(), static function (DateTimeImmutable $value): string {
                 return $value->format('Y-m-d');
             }),
             'hostname' => $this->hostname(),
@@ -171,7 +172,7 @@ final readonly class ScalarArbitraries
             throw UnsupportedGeneration::forSchema(sprintf('pattern cannot satisfy the length window [%d, %d]', $min, $max));
         }
         if ($format !== null || $pattern !== null) {
-            return Gen::filter($arbitrary, static fn(mixed $value): bool => mb_strlen($value) >= $min
+            return Gen::filter($arbitrary, static fn(string $value): bool => mb_strlen($value) >= $min
                 && mb_strlen($value) <= $max);
         }
 
@@ -205,7 +206,7 @@ final readonly class ScalarArbitraries
 
         return Gen::map(
             Gen::tuple($group, $group, $group, $group, $group, $group, $group, $group),
-            static fn(mixed $groups): string => implode(':', array_map(static fn(mixed $group): string => dechex((int) $group), $groups)),
+            static fn(array $groups): string => implode(':', array_map(static fn(mixed $group): string => dechex((int) $group), $groups)),
         );
     }
 
@@ -309,7 +310,7 @@ final readonly class ScalarArbitraries
 
         return Gen::map(
             Gen::intBetween($first, $last),
-            fn(mixed $value): int => $this->multiply($value, $multiple),
+            fn(int $value): int => $this->multiply($value, $multiple),
         );
     }
 
@@ -387,7 +388,7 @@ final readonly class ScalarArbitraries
 
         return Gen::map(
             Gen::intBetween($first, $last),
-            static fn(mixed $value): float => self::multipleOf($value, (float) $multiple, $decimals),
+            static fn(int $value): float => self::multipleOf($value, (float) $multiple, $decimals),
         );
     }
 

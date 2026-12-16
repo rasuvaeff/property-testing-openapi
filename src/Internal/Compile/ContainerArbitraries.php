@@ -192,18 +192,25 @@ final readonly class ContainerArbitraries
             return 1;
         }
         if (is_array($items['enum'] ?? null)) {
-            return count(array_unique(array_map(serialize(...), $items['enum'])));
+            /** @var array<array-key, mixed> $enum */
+            $enum = $items['enum'];
+
+            return count(array_unique(array_map(serialize(...), $enum)));
         }
 
         if (($items['type'] ?? null) === 'integer') {
             $items = SchemaFacts::exclusiveBounds($items, integer: true);
         }
-        if (($items['type'] ?? null) === 'integer' && is_int($items['minimum'] ?? null) && is_int($items['maximum'] ?? null)) {
+        /** @var int|null $rawMinimum */
+        $rawMinimum = $items['minimum'] ?? null;
+        /** @var int|null $rawMaximum */
+        $rawMaximum = $items['maximum'] ?? null;
+        if (($items['type'] ?? null) === 'integer' && is_int($rawMinimum) && is_int($rawMaximum)) {
             // An upper bound on the domain, not its size: a multipleOf would
             // thin it further. Enough to refuse `minItems: 3` over `0..1`
             // before a run-time exhaustion does (#123).
-            $minimum = $items['minimum'];
-            $maximum = $items['maximum'];
+            $minimum = $rawMinimum;
+            $maximum = $rawMaximum;
             if ((float) $maximum - (float) $minimum >= self::UNBOUNDED_SPAN) {
                 // The span would leave the integer range, and such a domain
                 // is too large to bound a `uniqueItems` list anyway (#158).
@@ -508,7 +515,7 @@ final readonly class ContainerArbitraries
             : $this->additionalValue();
 
         /** @var ArbitraryInterface<array{0: string, 1: mixed}> $entry */
-        $entry = Gen::flatMap($name, function (mixed $drawn) use ($patterns, $value): ArbitraryInterface {
+        $entry = Gen::flatMap($name, function (string $drawn) use ($patterns, $value): ArbitraryInterface {
             $matching = [];
             foreach ($patterns as $pattern => $patternSchema) {
                 if ($this->regexMatches($pattern, $drawn)) {

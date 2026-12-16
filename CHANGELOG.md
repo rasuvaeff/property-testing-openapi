@@ -7,6 +7,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## Unreleased
 
+- Made the generator readable for Psalm 7.1 (the `Prefer lowest` floor) as
+  well: every schema offset the 7.42 fix read through a guard-ternary now
+  states its true type at the source (`@var` on the assignment, typed
+  closure parameters) instead of relying on the offset narrowing only the
+  newer Psalm performs. No behaviour change.
 - Made the case-shape check readable for Psalm 7.24
   (`PossiblyUndefinedArrayOffset`). No behaviour change.
 - Made the generator readable for Psalm 7.42: the coverage map keeps its

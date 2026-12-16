@@ -388,10 +388,11 @@ final readonly class NegativeRequestCaseArbitrary
                 if ($name === JsonBodyWitness::ROOT) {
                     $value = $invalid;
                 } else {
-                    if (!is_array($body['value'] ?? null)) {
+                    /** @var array<array-key, mixed>|null $members */
+                    $members = $body['value'] ?? null;
+                    if (!is_array($members)) {
                         throw new \LogicException('Required JSON body value expected for a property misuse');
                     }
-                    $members = $body['value'];
                     if (array_is_list($members) && $members !== []) {
                         throw new \LogicException('Required JSON object body expected for a property misuse');
                     }
