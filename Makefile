@@ -1,5 +1,11 @@
 PACKAGE_DIR := $(notdir $(CURDIR))
-DOCKER := docker run --rm -v "$(CURDIR)/..":/workspace -w /workspace/$(PACKAGE_DIR) composer:2
+# Persistent COMPOSER_HOME: without it the cache lives in the container's /tmp
+# and dies with the container, so every install re-downloads all dist archives
+# (~18s vs ~2.5s warm for a full package). Plain dist cache, no hardlinks —
+# no same-filesystem constraints on the mount. The directory is created here:
+# a missing bind-mount source is created by the Docker daemon, owned by root.
+# `$(shell)` keeps DOCKER a single command that composes in any recipe.
+DOCKER := $(shell mkdir -p "$(HOME)/.composer-docker")docker run --rm -v "$(PWD)":/app -w /app -v "$(HOME)/.composer-docker":/composer-home -e COMPOSER_HOME=/composer-home composer:2
 DOCKER_HOST := docker run --rm --network host -v "$(CURDIR)/..":/workspace -w /workspace/$(PACKAGE_DIR)
 PCOV_IMAGE := composer-pcov:local
 DOCKER_PCOV := docker run --rm -v "$(CURDIR)/..":/workspace -w /workspace/$(PACKAGE_DIR) --entrypoint sh $(PCOV_IMAGE) -lc
