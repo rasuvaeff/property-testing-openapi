@@ -65,7 +65,8 @@ final readonly class FormBodies
      */
     private function explodedObjectsWithoutExtras(array $schema, mixed $encoding): array
     {
-        $properties = is_array($schema['properties'] ?? null) ? (array) $schema['properties'] : [];
+        /** @var array<array-key, mixed> $properties */
+        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         foreach (array_keys($properties) as $name) {
             $property = $properties[$name];
             if (!is_array($property) || array_is_list($property)) {
@@ -75,12 +76,17 @@ final readonly class FormBodies
             if (!SchemaShape::isObject($property)) {
                 continue;
             }
-            $configuration = is_array($encoding) && is_array($encoding[$name] ?? null) ? (array) $encoding[$name] : [];
+            /** @var array<array-key, mixed> $configuration */
+            $configuration = is_array($encoding) && is_array($encoding[$name] ?? null) ? $encoding[$name] : [];
             if (($configuration['explode'] ?? true) !== true) {
                 continue;
             }
-            $declared = is_array($property['properties'] ?? null) ? count((array) $property['properties']) : 0;
-            $minimum = is_int($property['minProperties'] ?? null) ? (int) $property['minProperties'] : 0;
+            /** @var array<array-key, mixed> $declaredProperties */
+            $declaredProperties = is_array($property['properties'] ?? null) ? $property['properties'] : [];
+            $declared = count($declaredProperties);
+            /** @var int|null $minProperties */
+            $minProperties = $property['minProperties'] ?? null;
+            $minimum = is_int($minProperties) ? $minProperties : 0;
             if ($minimum > $declared) {
                 throw UnsupportedGeneration::forSchema(sprintf('form property "%s" is an exploded object whose minProperties %d cannot be met by its %d declared properties, and its wire form carries no undeclared member', (string) $name, $minimum, $declared));
             }
@@ -97,8 +103,10 @@ final readonly class FormBodies
      */
     private function nonEmptyRequiredProperties(array $schema): array
     {
-        $required = is_array($schema['required'] ?? null) ? (array) $schema['required'] : [];
-        $properties = is_array($schema['properties'] ?? null) ? (array) $schema['properties'] : [];
+        /** @var array<array-key, mixed> $required */
+        $required = is_array($schema['required'] ?? null) ? $schema['required'] : [];
+        /** @var array<array-key, mixed> $properties */
+        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         foreach ($required as $name) {
             if (!is_string($name)) {
                 continue;

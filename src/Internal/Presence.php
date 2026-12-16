@@ -16,11 +16,25 @@ use Rasuvaeff\PropertyTesting\Gen;
  */
 final readonly class Presence
 {
+    /**
+     * @template TValue
+     *
+     * @param ArbitraryInterface<TValue> $value
+     *
+     * @return ArbitraryInterface<array{included: true, value: TValue}>
+     */
     public static function included(ArbitraryInterface $value): ArbitraryInterface
     {
         return Gen::map($value, static fn(mixed $value): array => ['included' => true, 'value' => $value]);
     }
 
+    /**
+     * @template TValue
+     *
+     * @param ArbitraryInterface<TValue> $value
+     *
+     * @return ArbitraryInterface<array{included: false}|array{included: true, value: TValue}>
+     */
     public static function optional(ArbitraryInterface $value): ArbitraryInterface
     {
         return Gen::frequency([

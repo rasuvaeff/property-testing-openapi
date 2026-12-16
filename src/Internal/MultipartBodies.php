@@ -69,7 +69,8 @@ final readonly class MultipartBodies
     /** @param Schema $schema */
     private function values(array $schema): ArbitraryInterface
     {
-        $properties = is_array($schema['properties'] ?? null) ? (array) $schema['properties'] : [];
+        /** @var array<array-key, mixed> $properties */
+        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         if ($properties !== [] && array_is_list($properties)) {
             throw UnsupportedGeneration::forSchema('Multipart properties must be an object');
         }
@@ -139,10 +140,14 @@ final readonly class MultipartBodies
                 throw UnsupportedGeneration::forSchema('Nested multipart array items are not supported');
             }
             $item = $this->property($items);
-            $min = is_int($schema['minItems'] ?? null) ? (int) $schema['minItems'] : 0;
+            /** @var int|null $rawMinItems */
+            $rawMinItems = $schema['minItems'] ?? null;
+            $min = is_int($rawMinItems) ? $rawMinItems : 0;
             // The budget yields to a declared minimum above it (#169).
             $budget = max(16, $min);
-            $max = min(is_int($schema['maxItems'] ?? null) ? (int) $schema['maxItems'] : $budget, $budget);
+            /** @var int|null $rawMaxItems */
+            $rawMaxItems = $schema['maxItems'] ?? null;
+            $max = min(is_int($rawMaxItems) ? $rawMaxItems : $budget, $budget);
 
             return ($schema['uniqueItems'] ?? false) === true
                 ? Gen::uniqueArrayOf($item, $min, $max)
@@ -180,18 +185,22 @@ final readonly class MultipartBodies
      */
     private function partPlans(array $schema, array $definition, SchemaDialect $dialect): array
     {
-        $properties = is_array($schema['properties'] ?? null) ? (array) $schema['properties'] : [];
-        $encoding = is_array($definition['encoding'] ?? null) ? (array) $definition['encoding'] : [];
+        /** @var array<array-key, mixed> $properties */
+        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+        /** @var array<array-key, mixed> $encoding */
+        $encoding = is_array($definition['encoding'] ?? null) ? $definition['encoding'] : [];
         $plans = [];
         foreach ($properties as $name => $property) {
             if (!is_array($property) || ($property['readOnly'] ?? false) === true) {
                 continue;
             }
-            $partSchema = is_array($property['items'] ?? null) ? (array) $property['items'] : $property;
             /** @var array<string, mixed> $partSchema */
-            $configuration = is_array($encoding[$name] ?? null) ? (array) $encoding[$name] : [];
+            $partSchema = is_array($property['items'] ?? null) ? $property['items'] : $property;
             /** @var array<string, mixed> $configuration */
-            $configuredType = is_string($configuration['contentType'] ?? null) ? (string) $configuration['contentType'] : null;
+            $configuration = is_array($encoding[$name] ?? null) ? $encoding[$name] : [];
+            /** @var string|null $rawContentType */
+            $rawContentType = $configuration['contentType'] ?? null;
+            $configuredType = is_string($rawContentType) ? $rawContentType : null;
             $contentType = is_string($configuredType) && $configuredType !== ''
                 ? $configuredType
                 : $this->defaultContentType($partSchema);

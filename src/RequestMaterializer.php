@@ -299,9 +299,8 @@ final readonly class RequestMaterializer
             if (!is_array($value) || ($value !== [] && array_is_list($value))) {
                 throw new InvalidCase('Form object value must be an object');
             }
-            /** @var array<array-key, mixed> $value */
+            /** @var array<int<0, max>|string, mixed> $value */
             $properties = CaseMaps::memberMap($schema['properties'] ?? [], 'Form object properties must be an object');
-            /** @var array<array-key, string> $result */
             $result = [];
             foreach (array_keys($value) as $key) {
                 $property = CaseMaps::schemaObject($properties[$key] ?? [], 'Form object property must be a schema object');
