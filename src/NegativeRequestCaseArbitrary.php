@@ -382,16 +382,16 @@ final readonly class NegativeRequestCaseArbitrary
             return static function (array $case) use ($kind, $name, $invalid): array {
                 /** @var CaseData $case */
                 $body = $case['body'];
-                $members = $body['value'] ?? null;
                 if ($body === null) {
                     throw new \LogicException('Required JSON body expected for a body witness misuse');
                 }
                 if ($name === JsonBodyWitness::ROOT) {
                     $value = $invalid;
                 } else {
-                    if (!is_array($members)) {
+                    if (!is_array($body['value'] ?? null)) {
                         throw new \LogicException('Required JSON body value expected for a property misuse');
                     }
+                    $members = $body['value'];
                     if (array_is_list($members) && $members !== []) {
                         throw new \LogicException('Required JSON object body expected for a property misuse');
                     }

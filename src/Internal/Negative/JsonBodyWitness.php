@@ -183,11 +183,11 @@ final readonly class JsonBodyWitness
         if (!in_array('array', $types, strict: true)) {
             return $candidates;
         }
-        $minItems = is_int($schema['minItems'] ?? null) ? (int) $schema['minItems'] : 0;
+        $minItems = is_int($schema['minItems'] ?? null) ? $schema['minItems'] : 0;
         if ($minItems >= 1) {
             $candidates[] = [];
         }
-        $maxItems = is_int($schema['maxItems'] ?? null) ? (int) $schema['maxItems'] : 64;
+        $maxItems = is_int($schema['maxItems'] ?? null) ? $schema['maxItems'] : 64;
         if ($maxItems >= 0 && $maxItems < 64) {
             /** @var mixed $filler */
             foreach ([null, 0, '', false, $this->validItem($schema)] as $filler) {

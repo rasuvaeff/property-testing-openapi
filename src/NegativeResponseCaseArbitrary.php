@@ -418,7 +418,7 @@ final readonly class NegativeResponseCaseArbitrary
         /** @var ArbitraryInterface<ResponseCaseData> $json */
         $json = Gen::filter(
             $this->valid->forOperation($operation, $status),
-            static fn(mixed $case): bool => is_array($case) && is_array($case['body'] ?? null) && ($case['body']['encoding'] ?? null) === 'json',
+            static fn(mixed $case): bool => is_array($case['body'] ?? null) && ($case['body']['encoding'] ?? null) === 'json',
         );
 
         return $json;

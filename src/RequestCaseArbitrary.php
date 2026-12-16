@@ -302,6 +302,10 @@ final readonly class RequestCaseArbitrary
 
             return $list;
         }
+        // A case value's object keys are what a JSON object spells: a string,
+        // or the non-negative integer PHP normalizes a numeric member name
+        // to — never a negative int (psalm's `array-key` includes those).
+        /** @var array<int<0, max>|string, mixed> $value */
         $object = [];
         foreach (array_keys($value) as $key) {
             if (!is_string($value[$key])) {

@@ -192,7 +192,7 @@ final readonly class ContainerArbitraries
             return 1;
         }
         if (is_array($items['enum'] ?? null)) {
-            return count(array_unique(array_map(serialize(...), (array) $items['enum'])));
+            return count(array_unique(array_map(serialize(...), $items['enum'])));
         }
 
         if (($items['type'] ?? null) === 'integer') {
@@ -202,8 +202,8 @@ final readonly class ContainerArbitraries
             // An upper bound on the domain, not its size: a multipleOf would
             // thin it further. Enough to refuse `minItems: 3` over `0..1`
             // before a run-time exhaustion does (#123).
-            $minimum = (int) $items['minimum'];
-            $maximum = (int) $items['maximum'];
+            $minimum = $items['minimum'];
+            $maximum = $items['maximum'];
             if ((float) $maximum - (float) $minimum >= self::UNBOUNDED_SPAN) {
                 // The span would leave the integer range, and such a domain
                 // is too large to bound a `uniqueItems` list anyway (#158).
@@ -510,11 +510,9 @@ final readonly class ContainerArbitraries
         /** @var ArbitraryInterface<array{0: string, 1: mixed}> $entry */
         $entry = Gen::flatMap($name, function (mixed $drawn) use ($patterns, $value): ArbitraryInterface {
             $matching = [];
-            if (is_string($drawn)) {
-                foreach ($patterns as $pattern => $patternSchema) {
-                    if ($this->regexMatches($pattern, $drawn)) {
-                        $matching[] = $patternSchema;
-                    }
+            foreach ($patterns as $pattern => $patternSchema) {
+                if ($this->regexMatches($pattern, $drawn)) {
+                    $matching[] = $patternSchema;
                 }
             }
             $member = $matching === []

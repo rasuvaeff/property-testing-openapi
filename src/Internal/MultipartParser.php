@@ -22,7 +22,10 @@ final readonly class MultipartParser
         if (preg_match('/;\s*boundary=(?:"([^"]+)"|([^;\s]+))/i', $contentType, $match) !== 1) {
             return [];
         }
-        $delimiter = '--' . ($match[1] !== '' ? $match[1] : $match[2]);
+        // The two capture groups are mutually exclusive alternatives, so the
+        // non-participating one reads back as the empty string and the
+        // concatenation is whichever group the document used.
+        $delimiter = '--' . $match[1] . ($match[2] ?? '');
         $cursor = strpos($body, $delimiter);
         if ($cursor === false) {
             return [];

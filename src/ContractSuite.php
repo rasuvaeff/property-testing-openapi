@@ -319,6 +319,7 @@ final class ContractSuite
      */
     public function generationCoverage(): array
     {
+        /** @var array<string, array{supported: true, reason: null}|array{supported: false, reason: string}> $coverage */
         $coverage = [];
         foreach ($this->operationKeys() as $key) {
             try {

@@ -45,12 +45,12 @@ final readonly class SchemaShape
     public static function nonEmpty(array $schema): array
     {
         if (self::isArray($schema)) {
-            $min = is_int($schema['minItems'] ?? null) ? (int) $schema['minItems'] : 0;
+            $min = is_int($schema['minItems'] ?? null) ? $schema['minItems'] : 0;
 
             return array_merge($schema, ['minItems' => max(1, $min)]);
         }
         if (self::isObject($schema)) {
-            $min = is_int($schema['minProperties'] ?? null) ? (int) $schema['minProperties'] : 0;
+            $min = is_int($schema['minProperties'] ?? null) ? $schema['minProperties'] : 0;
 
             return array_merge($schema, ['minProperties' => max(1, $min)]);
         }
