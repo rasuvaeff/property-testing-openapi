@@ -324,8 +324,10 @@ final readonly class RequestCaseArbitrary
         // A required body is never `null` either: an OAS 3.0 `nullable` or
         // a 3.1 `null` member would draw no payload at all.
         unset($schema['nullable']);
-        if (is_array($schema['type'] ?? null)) {
-            $schema['type'] = array_values(array_filter($schema['type'], static fn(mixed $type): bool => $type !== 'null'));
+        if (isset($schema['type']) && is_array($schema['type'])) {
+            /** @var array<array-key, mixed> $types */
+            $types = $schema['type'];
+            $schema['type'] = array_values(array_filter($types, static fn(mixed $type): bool => $type !== 'null'));
         }
         $nonEmpty = SchemaShape::nonEmpty($schema);
         if (is_array($schema['properties'] ?? null) && $schema['properties'] !== []) {
