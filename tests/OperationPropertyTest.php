@@ -211,7 +211,8 @@ final class OperationPropertyTest
         Assert::same($report->covered, ['ping']);
         Assert::same(array_keys($report->skipped['ping'] ?? []), ['request body "application/xml"', 'negative phase']);
         Assert::false($report->isComplete());
-        Expect::exception(CoverageIncomplete::class)->withMessage('Operation coverage is incomplete: operation "ping" skipped request body "application/xml": media type is not generated; operation "ping" skipped negative phase: ' . ($report->skipped['ping']['negative phase'] ?? ''));
+        Assert::same($report->skipped['ping']['negative phase'] ?? null, 'Operation "ping" supports no constructible negative case category');
+        Expect::exception(CoverageIncomplete::class)->withMessage('Operation coverage is incomplete: operation "ping" skipped request body "application/xml": media type is not generated; operation "ping" skipped negative phase: Operation "ping" supports no constructible negative case category');
         $report->assertComplete();
     }
 

@@ -86,7 +86,12 @@ final readonly class CompositionArbitraries
                 // admit it (#185). It is dropped, never judged: the filter
                 // terminates because every tagged branch is an object schema
                 // whose non-null draws carry the tag.
-                return Gen::filter(Gen::frequency($pairs), static fn(mixed $value): bool => $value !== null);
+                $kept = Gen::filter(Gen::frequency($pairs), static fn(mixed $value): bool => $value !== null);
+                if (!Probe::yields($kept)) {
+                    throw UnsupportedGeneration::forSchema('oneOf branches yield only null, which matches every nullable branch');
+                }
+
+                return $kept;
             }
 
             return Gen::frequency($pairs);

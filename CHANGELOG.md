@@ -20,7 +20,8 @@ Legal schemas that were refused or generated invalid, and honest coverage
   response header with `schema: {}`. They were refused as malformed.
 - **Fixed:** a required form or multipart body whose properties are all
   optional is never generated empty (the contract reads an empty payload as
-  `request.body.missing`); a required multipart body with nothing it can send
+  `request.body.missing`), nor `null` under a nullable schema; a required
+  multipart body with nothing it can send
   is refused at compile time. An optional body is unchanged.
 - **Fixed:** a `hostname` with a length window is built inside the window
   instead of filtered into it (a `minLength: 31` exhausted the draw); a window

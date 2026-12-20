@@ -321,6 +321,12 @@ final readonly class RequestCaseArbitrary
         if (isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > 0) {
             return $schema;
         }
+        // A required body is never `null` either: an OAS 3.0 `nullable` or
+        // a 3.1 `null` member would draw no payload at all.
+        unset($schema['nullable']);
+        if (is_array($schema['type'] ?? null)) {
+            $schema['type'] = array_values(array_filter($schema['type'], static fn(mixed $type): bool => $type !== 'null'));
+        }
         $nonEmpty = SchemaShape::nonEmpty($schema);
         if (is_array($schema['properties'] ?? null) && $schema['properties'] !== []) {
             $nonEmpty['additionalProperties'] = false;
