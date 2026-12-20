@@ -124,7 +124,7 @@ final readonly class ResponseCaseArbitrary
             }
             $required = ($header['required'] ?? false) === true;
             $schema = $header['schema'] ?? null;
-            if (!is_array($schema) || array_is_list($schema)) {
+            if (!is_array($schema) || ($schema !== [] && array_is_list($schema))) {
                 if ($required) {
                     throw new UnsupportedGeneration(sprintf('Required response header "%s" has no schema object', $name));
                 }
@@ -331,7 +331,7 @@ final readonly class ResponseCaseArbitrary
                 continue;
             }
             $schema = $mediaDefinition['schema'] ?? [];
-            if (!is_array($schema) || array_is_list($schema)) {
+            if (!is_array($schema) || ($schema !== [] && array_is_list($schema))) {
                 throw new UnsupportedGeneration(sprintf('Response "%s" JSON schema must be an object', $mediaType));
             }
             /** @var array<string, mixed> $schema */

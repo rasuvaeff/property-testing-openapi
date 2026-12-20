@@ -162,7 +162,7 @@ final class ContractSuiteTest
 
     public function operationsValidatesUnknownKeys(): void
     {
-        Expect::exception(UnknownOperation::class);
+        Expect::exception(UnknownOperation::class)->withMessage('Operation "pets.rename" is not present in the OpenAPI document; the key is the operationId, available: pets.list, pets.create, pets.get, secure.get');
 
         $this->suite()->operations(['pets.rename']);
     }
@@ -536,7 +536,7 @@ final class ContractSuiteTest
     public function credentialsAreAppliedToTheMaterializedRequest(): void
     {
         $provider = Understudy::for(CredentialsProviderInterface::class);
-        expect(fn() => $provider->provide(Arg::any()))->returns(new Credentials(headers: ['X-Api-Key' => ['secret-token']], secretFields: ['X-Api-Key']));
+        expect(fn() => $provider->provide(Arg::any()))->returns(new Credentials(headers: ['X-Api-Key' => ['secret-token']]));
         $calls = 0;
         $suite = $this->suite()
             ->operations(['secure.get'])

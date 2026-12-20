@@ -5,7 +5,53 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.24.0 — 2026-12-20
+
+Legal schemas that were refused or generated invalid, and honest coverage
+(#185).
+
+- **Breaking:** `Credentials::$secretFields` and the `secretFields`
+  constructor parameter are removed. Nothing ever read them; what a rendering
+  hides is `RedactionPolicy` (headers, query parameters, cookies, JSON body
+  paths), the only redaction mechanism.
+- **Fixed:** an empty schema `{}` is unconstrained wherever a schema is
+  expected — `items: {}`, a `{}` property or pattern property, a multipart
+  `items: {}`, a JSON response without a schema or with `schema: {}`, a
+  response header with `schema: {}`. They were refused as malformed.
+- **Fixed:** a required form or multipart body whose properties are all
+  optional is never generated empty (the contract reads an empty payload as
+  `request.body.missing`), nor `null` under a nullable schema; a required
+  multipart body with nothing it can send
+  is refused at compile time. An optional body is unchanged.
+- **Fixed:** a `hostname` with a length window is built inside the window
+  instead of filtered into it (a `minLength: 31` exhausted the draw); a window
+  the generator cannot reach is refused at compile time naming the format.
+- **Fixed:** a query parameter with a 3.1 type union containing `array` or
+  `object` (`type: [string, array]`) serializes the value drawn, not the
+  schema's first container type; it threw `LogicException` on half the draws.
+- **Fixed:** a tagged `oneOf` whose branches are both nullable no longer
+  draws `null`, which matches every such branch and fails `oneOf`.
+- **Fixed:** `not` whose exclusion covers every value of its source
+  (`minimum: 0, maximum: 1, not: {enum: [0, 1]}`) is refused at compile time
+  instead of exhausting at run time; `propertyNames: {pattern}` draws
+  undeclared names from the pattern instead of filtering lowercase names.
+- **Changed:** an explicit `additionalProperties` schema beside declared
+  properties is now drawn as undeclared members of a JSON object (it never
+  was). This moves the draws of such documents; form bodies keep drawing an
+  extra only where `minProperties` needs one.
+- **Changed:** `OperationCoverage::skip()` records what `OperationProperty`
+  did not exercise — a negative phase with no constructible category, a
+  request media type the generator does not draw
+  (`ContractSuite::skippedMediaTypes()`). `CoverageReport` carries `skipped`
+  (also in `toArray()`/`toJson()`), and a report with a skip is not complete.
+- **Changed:** `negativeCoverage()` reports a category as covered only when a
+  case can be built for it, not only when a target is found.
+- **Changed:** a case header named `Cookie` is in the default redacted set
+  beside `Authorization`, `Proxy-Authorization` and `Set-Cookie`; cookie
+  parameters stay named one by one in `RedactionPolicy`.
+- **Changed:** `UnknownOperation` from a suite selection names the available
+  operation keys and says the key is the `operationId`; README documents it
+  and names a PSR-17 implementation in Install.
 
 - Made the generator readable for Psalm 7.1 (the `Prefer lowest` floor) as
   well: every schema offset the 7.42 fix read through a guard-ternary now

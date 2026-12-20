@@ -37,6 +37,10 @@ styles и JSON, form-urlencoded или multipart request body, после чег
 composer require --dev rasuvaeff/property-testing-openapi
 ```
 
+Пакету нужна реализация PSR-17; примеры используют `nyholm/psr7`
+(`composer require --dev nyholm/psr7`) и его `Psr17Factory`, любая другая
+работает так же.
+
 ## Генерация и materialization
 
 ```php
@@ -385,6 +389,11 @@ $case = $suite->validCases('pets.get')->generate(new Random(42))->value;
 $suite->checkValid('pets.get', $case);
 ```
 
+Ключ операции — это её `operationId` в том написании, что в документе:
+`'pets.get'` выше — `operationId`, а не `<id>.<method>`. Неизвестный ключ
+бросает `UnknownOperation`, и сообщение перечисляет ключи, которые в
+документе есть.
+
 Selection по умолчанию пуст. `operations()` добавляет явные operation keys,
 `allSafeOperations()` — opt-in для всех GET/HEAD операций, `exclude()` удаляет
 ключи. Операция с unsafe HTTP-методом должна быть указана явно **и** включена
@@ -470,9 +479,10 @@ case: диагностируемый дефект документа, а не м
 не применяются никогда, поэтому секреты provider-а не могут утечь по
 построению; `RedactionPolicy` дополнительно редактирует названные headers,
 query-параметры, cookies и dot-separated JSON body paths поверх дефолтного
-набора заголовков (`Authorization`, `Proxy-Authorization`, `Set-Cookie`).
-`Cookie` в дефолтный набор не входит: policy называет cookie-параметры по
-одному, остальные остаются читаемыми. Body preview ограничен по байтам и
+набора заголовков (`Authorization`, `Proxy-Authorization`, `Cookie`,
+`Set-Cookie`), который сверяется с собственными заголовками кейса.
+Cookie-параметры policy называет по одному, так что остальная часть
+отрендеренной строки `Cookie` остаётся читаемой. Body preview ограничен по байтам и
 никогда не режет UTF-8 последовательность пополам.
 
 `redaction()` задаёт policy один раз на suite: её рендерит `reproduce()` по
@@ -727,10 +737,15 @@ fixture.
 `statuses`, например `{"pets.get": {"204": 100, "400": 100}}`, — и
 рендерится в стабильный JSON через `toArray()`/`toJson()`. Операции,
 выполненные вне выборки, в отчёт не попадают. 5xx считается выполненной
-операцией: trial состоялся, а провал проверки — отдельный исход.
+операцией: trial состоялся, а провал проверки — отдельный исход. `skipped`
+перечисляет по операциям, что `OperationProperty` не выполнил и почему, —
+негативную фазу без конструируемой категории, media type запроса, который
+генератор не рисует (`ContractSuite::skippedMediaTypes()`), — и отчёт с
+пропуском не считается полным.
 
 Gate — opt-in: `assertComplete()` бросает `CoverageIncomplete` (отчёт лежит в
-`$report`), если выбранная операция ни разу не выполнила trial; типичная
+`$report`), если выбранная операция ни разу не выполнила trial или пропустила
+свою часть; типичная
 причина — data provider, собранный из другой выборки, чем та, что под тестом.
 Статусы ответов — только диагностика, никогда не gate: генератор запросов не
 может заставить сервер вернуть каждый задокументированный 404 или 409. Запись

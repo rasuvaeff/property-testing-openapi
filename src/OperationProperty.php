@@ -46,10 +46,17 @@ final readonly class OperationProperty
         $corpus = self::resolveCorpus();
 
         self::run($suite, $operationKey, phase: 'valid', cases: $suite->validCases($operationKey), runs: $runs, seed: $seed, corpus: $corpus, examples: $suite->exampleCases($operationKey));
+        foreach ($suite->skippedMediaTypes($operationKey) as $mediaType => $reason) {
+            $suite->recordSkip($operationKey, sprintf('request body "%s"', $mediaType), $reason);
+        }
 
         try {
             $negative = $suite->negativeCases($operationKey);
-        } catch (UnsupportedGeneration) {
+        } catch (UnsupportedGeneration $refusal) {
+            // Not silent any more: a configured coverage record says the
+            // negative phase never ran, and why (#185).
+            $suite->recordSkip($operationKey, 'negative phase', $refusal->getMessage());
+
             return;
         }
 

@@ -20,9 +20,23 @@ final class OperationCoverage
     /** @var array<string, array<int, positive-int>> */
     private array $statuses = [];
 
+    /** @var array<string, array<string, string>> */
+    private array $skipped = [];
+
     public function record(string $operationKey, int $status): void
     {
         $this->statuses[$operationKey][$status] = ($this->statuses[$operationKey][$status] ?? 0) + 1;
+    }
+
+    /**
+     * Records a part of an operation the run did not exercise — a phase the
+     * document gives no constructible case for, a request media type the
+     * generator does not draw — with the reason. A report with a skip is not
+     * complete: "covered" no longer claims what never ran (#185).
+     */
+    public function skip(string $operationKey, string $part, string $reason): void
+    {
+        $this->skipped[$operationKey][$part] = $reason;
     }
 
     /**
@@ -48,7 +62,11 @@ final class OperationCoverage
         $covered = [];
         $uncovered = [];
         $statuses = [];
+        $skipped = [];
         foreach ($selected as $key) {
+            if (isset($this->skipped[$key])) {
+                $skipped[$key] = $this->skipped[$key];
+            }
             if (!isset($this->statuses[$key])) {
                 $uncovered[] = $key;
 
@@ -60,6 +78,6 @@ final class OperationCoverage
             $statuses[$key] = $observed;
         }
 
-        return new CoverageReport(selected: $selected, covered: $covered, uncovered: $uncovered, statuses: $statuses);
+        return new CoverageReport(selected: $selected, covered: $covered, uncovered: $uncovered, statuses: $statuses, skipped: $skipped);
     }
 }

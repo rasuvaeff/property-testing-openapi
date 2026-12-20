@@ -157,6 +157,49 @@ final readonly class RequestCaseArbitrary
         return $separator === null ? $this->schemas : new SchemaArbitraryCompiler($separator);
     }
 
+    /**
+     * The request media types of the operation that {@see forOperation()}
+     * never draws, each with the reason: one this package does not generate,
+     * or a raw body whose schema it refuses beside another media type. What
+     * an {@see OperationCoverage} report lists as skipped (#185).
+     *
+     * @return array<string, string>
+     */
+    public function skippedMediaTypes(Operation $operation): array
+    {
+        $content = $operation->requestBody['content'] ?? null;
+        if (!is_array($content)) {
+            return [];
+        }
+        $skipped = [];
+        foreach ($content as $mediaType => $definition) {
+            $normalized = MediaType::normalize($mediaType);
+            if (RawBodies::carries($mediaType)) {
+                $schema = $definition['schema'] ?? [];
+                if ($schema === true) {
+                    $schema = [];
+                }
+                if (!is_array($schema)) {
+                    continue;
+                }
+
+                try {
+                    /** @var array<string, mixed> $schema */
+                    RawBodies::arbitrary($mediaType, $this->requestSchemas->effective($schema), $this->bodySchemas);
+                } catch (UnsupportedGeneration $refusal) {
+                    $skipped[$mediaType] = $refusal->getMessage();
+                }
+
+                continue;
+            }
+            if (!MediaType::isJson($mediaType) && $normalized !== 'application/x-www-form-urlencoded' && !str_starts_with($normalized, 'multipart/')) {
+                $skipped[$mediaType] = 'media type is not generated';
+            }
+        }
+
+        return $skipped;
+    }
+
     private function body(Operation $operation): ArbitraryInterface
     {
         if ($operation->requestBody === []) {
@@ -200,7 +243,7 @@ final readonly class RequestCaseArbitrary
             }
 
             try {
-                $body = $this->bodyArbitrary($mediaType, $normalized, $schema, $definition, $operation->dialect);
+                $body = $this->bodyArbitrary($mediaType, $normalized, $schema, $definition, $operation->dialect, ($operation->requestBody['required'] ?? false) === true);
             } catch (UnsupportedGeneration $refusal) {
                 throw $refusal->inOperation($operation->key, sprintf('request body "%s"', $mediaType));
             }
@@ -237,8 +280,14 @@ final readonly class RequestCaseArbitrary
      * @return null|ArbitraryInterface<mixed> `null` for a media type this
      *         package does not generate
      */
-    private function bodyArbitrary(string $mediaType, string $normalized, array $schema, array $definition, SchemaDialect $dialect): ?ArbitraryInterface
+    private function bodyArbitrary(string $mediaType, string $normalized, array $schema, array $definition, SchemaDialect $dialect, bool $required): ?ArbitraryInterface
     {
+        // A form or multipart body with no members is an empty payload, which
+        // the contract reads as no body at all: a required one is generated
+        // with at least one member (#185). An empty JSON object is a value.
+        if ($required && !MediaType::isJson($mediaType)) {
+            $schema = $this->nonEmptyBody($schema);
+        }
         if (MediaType::isJson($mediaType)) {
             /** @var ArbitraryInterface<mixed> $json */
             $json = Gen::map($this->bodySchemas->compile($schema), static fn(mixed $value): array => [
@@ -257,6 +306,35 @@ final readonly class RequestCaseArbitrary
         }
 
         return null;
+    }
+
+    /**
+     * At least one member, met by the declared properties where there are
+     * any: the floor alone would let the compiler add undeclared members to
+     * every draw, which a form body reads back as untyped text.
+     *
+     * @param array<string, mixed> $schema
+     * @return array<string, mixed>
+     */
+    private function nonEmptyBody(array $schema): array
+    {
+        // A required body is never `null` either: an OAS 3.0 `nullable` or
+        // a 3.1 `null` member would draw no payload at all.
+        unset($schema['nullable']);
+        if (isset($schema['type']) && is_array($schema['type'])) {
+            /** @var array<array-key, mixed> $types */
+            $types = $schema['type'];
+            $schema['type'] = array_values(array_filter($types, static fn(mixed $type): bool => $type !== 'null'));
+        }
+        if (isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > 0) {
+            return $schema;
+        }
+        $nonEmpty = SchemaShape::nonEmpty($schema);
+        if (is_array($schema['properties'] ?? null) && $schema['properties'] !== []) {
+            $nonEmpty['additionalProperties'] = false;
+        }
+
+        return $nonEmpty;
     }
 
     /**
@@ -369,17 +447,12 @@ final readonly class RequestCaseArbitrary
     /** @param array<string, mixed> $schema */
     private function wireValue(mixed $value, array $schema): string|array
     {
-        if (SchemaShape::isArray($schema)) {
-            if (!is_array($value) || !array_is_list($value)) {
-                throw new \LogicException('Array schema arbitrary must produce a list');
-            }
-
+        // The value, not the schema, decides: a 3.1 type union such as
+        // `['string', 'array']` draws either member (#185).
+        if (SchemaShape::isArray($schema) && is_array($value) && array_is_list($value)) {
             return array_map($this->scalar(...), $value);
         }
-        if (SchemaShape::isObject($schema)) {
-            if (!is_array($value) || ($value !== [] && array_is_list($value))) {
-                throw new \LogicException('Object schema arbitrary must produce an object map');
-            }
+        if (SchemaShape::isObject($schema) && is_array($value)) {
             /** @var array<array-key, mixed> $value */
             $result = [];
             foreach (array_keys($value) as $key) {

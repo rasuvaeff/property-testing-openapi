@@ -22,26 +22,19 @@ final readonly class Credentials
     /** @var array<string, list<string>> */
     public array $cookies;
 
-    /** @var list<string> */
-    public array $secretFields;
-
     /**
      * @param array<string, string|list<string>> $headers
      * @param array<string, string|list<string>> $query
      * @param array<string, string|list<string>> $cookies
-     * @param list<string> $secretFields
      */
     public function __construct(
         array $headers = [],
         array $query = [],
         array $cookies = [],
-        array $secretFields = [],
     ) {
         $this->headers = $this->normalizeMap($headers, 'headers');
         $this->query = $this->normalizeMap($query, 'query');
         $this->cookies = $this->normalizeMap($cookies, 'cookies');
-        $this->assertSecretFields($secretFields);
-        $this->secretFields = $secretFields;
     }
 
     public function apply(RequestInterface $request): RequestInterface
@@ -107,17 +100,5 @@ final readonly class Credentials
         }
 
         return $normalized;
-    }
-
-    private function assertSecretFields(mixed $fields): void
-    {
-        if (!is_array($fields) || !array_is_list($fields)) {
-            throw new InvalidConfiguration('Credential secret fields must be a list');
-        }
-        foreach ($fields as $field) {
-            if (!is_string($field) || $field === '') {
-                throw new InvalidConfiguration('Credential secret fields must be non-empty strings');
-            }
-        }
     }
 }

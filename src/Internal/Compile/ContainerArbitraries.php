@@ -43,7 +43,7 @@ final readonly class ContainerArbitraries
             return $this->extendedArray($schema);
         }
         $items = $schema['items'] ?? null;
-        if (!is_array($items) || array_is_list($items)) {
+        if (!is_array($items) || ($items !== [] && array_is_list($items))) {
             throw UnsupportedGeneration::forSchema('array items must be a schema object');
         }
         /** @var Schema $items */
@@ -290,7 +290,11 @@ final readonly class ContainerArbitraries
                 return self::objectValues($typed, $requiredNames, $declaredFloor, $maxProperties);
             });
 
-        if (($additional === false && $patternArbitraries === []) || ($minProperties <= 0 && $shape !== [] && $patternArbitraries === [])) {
+        // An explicit `additionalProperties` schema is a member shape of its
+        // own and is drawn beside declared properties; only the implicit
+        // `true` stays without extras there (#185).
+        $explicit = is_array($schema['additionalProperties'] ?? null);
+        if (($additional === false && $patternArbitraries === []) || ($minProperties <= 0 && $shape !== [] && $patternArbitraries === [] && !$explicit)) {
             return $base;
         }
         $entry = $this->extraEntry($this->extraName($patternArbitraries, $shape, $reserved, $propertyNames, $patterns), $patterns, $additional);
@@ -341,7 +345,7 @@ final readonly class ContainerArbitraries
         /** @var array<string, Schema> $typedPatterns */
         $typedPatterns = [];
         foreach ($patterns as $pattern => $patternSchema) {
-            if (!is_array($patternSchema) || array_is_list($patternSchema)) {
+            if (!is_array($patternSchema) || ($patternSchema !== [] && array_is_list($patternSchema))) {
                 throw UnsupportedGeneration::forSchema('patternProperties must contain named schema objects');
             }
             /** @var Schema $patternSchema */
@@ -392,7 +396,7 @@ final readonly class ContainerArbitraries
             if ($propertyNames !== null && !$this->matchesSchema($name, $propertyNames)) {
                 throw UnsupportedGeneration::forSchema('propertyNames excludes a declared property');
             }
-            if (!is_array($property) || array_is_list($property)) {
+            if (!is_array($property) || ($property !== [] && array_is_list($property))) {
                 throw UnsupportedGeneration::forSchema('object properties must contain named schema objects');
             }
             /** @var Schema $property */
@@ -433,6 +437,33 @@ final readonly class ContainerArbitraries
     }
 
     /**
+     * Names a `propertyNames` pattern admits are drawn from that pattern: a
+     * lowercase name filtered by `^x-` never matches, and the draw exhausted
+     * (#185). Without a pattern, or with one the generator cannot read, the
+     * short lowercase names stay the source and the filter still decides.
+     *
+     * @param null|Schema $propertyNames
+     * @return ArbitraryInterface<string>
+     */
+    private function plainNameSource(?array $propertyNames): ArbitraryInterface
+    {
+        if (isset($propertyNames['pattern']) && is_string($propertyNames['pattern'])) {
+            try {
+                /** @var ArbitraryInterface<string> $matching */
+                $matching = Gen::stringMatching($propertyNames['pattern']);
+
+                return $matching;
+            } catch (\InvalidArgumentException) {
+            }
+        }
+
+        /** @var ArbitraryInterface<string> $plain */
+        $plain = Gen::stringFrom('abcdefghijklmnopqrstuvwxyz', minLength: 1, maxLength: 8);
+
+        return $plain;
+    }
+
+    /**
      * The name of a member the document does not declare: one a pattern
      * admits and claims, or — without patterns — a short lowercase name.
      * Never a declared or reserved one, never one `propertyNames` refuses.
@@ -450,7 +481,7 @@ final readonly class ContainerArbitraries
             /** @var ArbitraryInterface<string> $plain */
             $plain = Gen::map(
                 Gen::filter(
-                    Gen::stringFrom('abcdefghijklmnopqrstuvwxyz', minLength: 1, maxLength: 8),
+                    $this->plainNameSource($propertyNames),
                     fn(string $name): bool => !array_key_exists($name, $shape) && !isset($reserved[$name])
                         && ($propertyNames === null || $this->matchesSchema($name, $propertyNames)),
                 ),

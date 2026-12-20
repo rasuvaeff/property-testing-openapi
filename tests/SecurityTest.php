@@ -161,7 +161,6 @@ final class SecurityTest
             headers: ['Authorization' => ['Bearer token']],
             query: ['tenant' => ['a b']],
             cookies: ['sid' => ['s;id']],
-            secretFields: ['Authorization'],
         );
 
         $request = $credentials->apply($request);
@@ -169,7 +168,6 @@ final class SecurityTest
         Assert::same($request->getHeaderLine('Authorization'), 'Bearer token');
         Assert::same($request->getUri()->getQuery(), 'existing=1&tenant=a%20b');
         Assert::same($request->getHeaderLine('Cookie'), 'locale=en; sid=s%3Bid');
-        Assert::same($credentials->secretFields, ['Authorization']);
     }
 
     public function normalizesPlainCredentialValuesToLists(): void
@@ -235,14 +233,6 @@ final class SecurityTest
         new Credentials(cookies: $cookies);
     }
 
-    public function rejectsNonStringSecretFields(): void
-    {
-        Expect::exception(\InvalidArgumentException::class);
-        /** @var list<string> $fields */
-        $fields = [42];
-        new Credentials(secretFields: $fields);
-    }
-
     public function rejectsMalformedSecuritySchemeMap(): void
     {
         Expect::exception(\InvalidArgumentException::class);
@@ -265,15 +255,6 @@ final class SecurityTest
         new Credentials(headers: $headers);
     }
 
-    public function rejectsMalformedSecretFieldLists(): void
-    {
-        Expect::exception(\InvalidArgumentException::class);
-
-        /** @var list<string> $fields */
-        $fields = [''];
-        new Credentials(secretFields: $fields);
-    }
-
     public function keepsTheExistingQueryWhenCredentialQueryIsEmpty(): void
     {
         $factory = new Psr17Factory();
@@ -294,15 +275,6 @@ final class SecurityTest
         $request = $credentials->apply($request);
 
         Assert::same($request->getHeaderLine('Cookie'), 'locale=en');
-    }
-
-    public function rejectsASecretFieldMapInsteadOfAList(): void
-    {
-        Expect::exception(\InvalidArgumentException::class);
-
-        /** @var list<string> $fields */
-        $fields = ['token' => 'value'];
-        new Credentials(secretFields: $fields);
     }
 
     public function rejectsAScopeMapInsteadOfAList(): void

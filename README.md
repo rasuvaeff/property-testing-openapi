@@ -37,6 +37,10 @@ before it reaches a transport.
 composer require --dev rasuvaeff/property-testing-openapi
 ```
 
+The package needs a PSR-17 implementation; the examples use
+`nyholm/psr7` (`composer require --dev nyholm/psr7`) and its
+`Psr17Factory`, any other works the same.
+
 ## Generate And Materialize
 
 ```php
@@ -379,6 +383,11 @@ $case = $suite->validCases('pets.get')->generate(new Random(42))->value;
 $suite->checkValid('pets.get', $case);
 ```
 
+An operation key is the operation's `operationId` as the document spells
+it — `'pets.get'` above is an `operationId`, not `<id>.<method>`. An unknown
+key throws `UnknownOperation`, and the message lists the keys the document
+has.
+
 The default selection is empty. `operations()` adds explicit operation keys,
 `allSafeOperations()` is the opt-in for every GET/HEAD operation, and
 `exclude()` removes keys. An operation with an unsafe HTTP method must be
@@ -465,9 +474,9 @@ case, as a diagnosable document defect rather than a silently skipped example.
 never applied there, so provider secrets cannot leak by construction;
 `RedactionPolicy` additionally redacts named headers, query parameters,
 cookies, and dot-separated JSON body paths, on top of a default header set
-(`Authorization`, `Proxy-Authorization`, `Set-Cookie`). `Cookie` is not in
-the default set: the policy names cookie parameters one by one, so the rest
-stay readable. Body previews are byte-bounded and never cut a UTF-8 sequence
+(`Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`), matched
+against the case's own headers. Cookie parameters are named one by one in
+the policy, so the rest of the rendered `Cookie` line stays readable. Body previews are byte-bounded and never cut a UTF-8 sequence
 in half.
 
 `redaction()` configures the policy once for the suite: it is what
@@ -723,10 +732,15 @@ in selection order plus the per-operation status distribution — `statuses`,
 e.g. `{"pets.get": {"204": 100, "400": 100}}` — and renders as stable JSON
 through `toArray()`/`toJson()`. Operations exercised outside the selection are
 not reported. A 5xx counts as exercised: the trial ran, the check failing is a
-separate outcome.
+separate outcome. `skipped` lists, per operation, what `OperationProperty`
+did not exercise and why — a negative phase with no constructible category,
+a request media type the generator does not draw
+(`ContractSuite::skippedMediaTypes()`) — and a report with a skip is not
+complete.
 
 The gate is opt-in: `assertComplete()` throws `CoverageIncomplete` (report
-attached in `$report`) when a selected operation never ran a trial — the
+attached in `$report`) when a selected operation never ran a trial or
+skipped a part of itself — the
 typical cause is a data provider built from a different selection than the
 one under test. Response statuses are diagnostics only, never a gate: a
 request generator cannot make the server produce every documented 404 or 409.

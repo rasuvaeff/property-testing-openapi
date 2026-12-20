@@ -182,6 +182,40 @@ final class OperationPropertyTest
         Assert::true(actual: true);
     }
 
+    /**
+     * A skipped phase and an undrawn media type are recorded, and a report
+     * with a skip is not complete (#185).
+     */
+    public function recordsSkippedPhasesAndMediaTypesIntoTheCoverage(): void
+    {
+        $contract = Contract::fromArray([
+            'openapi' => '3.1.0',
+            'paths' => ['/ping' => ['post' => ['operationId' => 'ping', 'responses' => ['204' => []], 'requestBody' => ['content' => [
+                'application/json' => ['schema' => []],
+                'application/xml' => ['schema' => ['type' => 'object']],
+            ]]]]],
+        ]);
+        $factory = new Psr17Factory();
+        $coverage = new OperationCoverage();
+        $suite = ContractSuite::fromContract($contract, $factory, $factory)
+            ->allowUnsafeOperations()
+            ->operations(['ping'])
+            ->coverage($coverage)
+            ->transport(new CallableTransport(static fn(): Response => new Response(204)));
+
+        Assert::same($suite->skippedMediaTypes('ping'), ['application/xml' => 'media type is not generated']);
+
+        OperationProperty::check($suite, 'ping', runs: 3, seed: 5);
+        $report = $suite->coverageReport();
+
+        Assert::same($report->covered, ['ping']);
+        Assert::same(array_keys($report->skipped['ping'] ?? []), ['request body "application/xml"', 'negative phase']);
+        Assert::false($report->isComplete());
+        Assert::same($report->skipped['ping']['negative phase'] ?? null, 'Operation "ping" supports no constructible negative case category');
+        Expect::exception(CoverageIncomplete::class)->withMessage('Operation coverage is incomplete: operation "ping" skipped request body "application/xml": media type is not generated; operation "ping" skipped negative phase: Operation "ping" supports no constructible negative case category');
+        $report->assertComplete();
+    }
+
     public function reportsAFalsifiedValidPhaseWithAReproducer(): void
     {
         $suite = $this->suite(static fn(): Response => new Response(500));

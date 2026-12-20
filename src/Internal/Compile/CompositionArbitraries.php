@@ -58,7 +58,8 @@ final readonly class CompositionArbitraries
 
                 return $this->definitions->inlining($inlined, fn(): ArbitraryInterface => $this->compiler->compile($this->mergeAllOf($schemas)));
             }
-            if ($keyword === 'oneOf' && !$this->areDisjoint($schemas) && !$this->areTagged($schemas)) {
+            $tagged = false;
+            if ($keyword === 'oneOf' && !$this->areDisjoint($schemas) && !($tagged = $this->areTagged($schemas))) {
                 $numeric = $this->integerAndNumberBranches($schemas);
                 if ($numeric === null) {
                     throw UnsupportedGeneration::forSchema('oneOf branches must be provably disjoint');
@@ -78,6 +79,19 @@ final readonly class CompositionArbitraries
             }
             if ($pairs === []) {
                 throw new Unproducible($keyword);
+            }
+            if ($tagged) {
+                // The tag proves a drawn object valid against one branch only;
+                // a `null` carries no tag, and two nullable branches both
+                // admit it (#185). It is dropped, never judged: the filter
+                // terminates because every tagged branch is an object schema
+                // whose non-null draws carry the tag.
+                $kept = Gen::filter(Gen::frequency($pairs), static fn(mixed $value): bool => $value !== null);
+                if (!Probe::yields($kept)) {
+                    throw UnsupportedGeneration::forSchema('oneOf branches yield only null, which matches every nullable branch');
+                }
+
+                return $kept;
             }
 
             return Gen::frequency($pairs);
@@ -212,7 +226,14 @@ final readonly class CompositionArbitraries
 
         $emptyTypes = $this->emptyContainerTypes($schema);
 
-        return Gen::filter($source, fn(mixed $value): bool => !$this->matchesNot($value, $forbidden, $emptyTypes));
+        $kept = Gen::filter($source, fn(mixed $value): bool => !$this->matchesNot($value, $forbidden, $emptyTypes));
+        if (!Probe::yields($kept)) {
+            // `minimum: 0, maximum: 1, not: {enum: [0, 1]}`: a run-time
+            // exhaustion is a defect here, so the filter is probed now (#185).
+            throw UnsupportedGeneration::forSchema('not excludes every value the source schema can generate');
+        }
+
+        return $kept;
     }
 
     /** @param array<string, mixed> $schema */
