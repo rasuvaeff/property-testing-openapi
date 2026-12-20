@@ -10,6 +10,7 @@ use Rasuvaeff\OpenApiContract\ValidationResultFormatter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\CompositionArbitraries;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\ContainerArbitraries;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\ScalarArbitraries;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\SchemaFacts;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\FormBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestCaseArbitrary;
@@ -129,6 +130,65 @@ final class LegalSchemasTest
         }
 
         Assert::true($empty > 0);
+    }
+
+    #[DataProvider('hostnameWindowProvider')]
+    public function aHostnameWindowIsMetByConstructionAndReachedAtBothEnds(int $min, int $max): void
+    {
+        $arbitrary = (new ScalarArbitraries(new SchemaFacts()))->string(['type' => 'string', 'format' => 'hostname', 'minLength' => $min, 'maxLength' => $max]);
+        $lengths = [];
+        for ($seed = 0; $seed < 400; ++$seed) {
+            $value = $arbitrary->generate(new Random($seed))->value;
+            Assert::true(is_string($value) && preg_match('/^[a-z][a-z0-9]{0,9}(\\.[a-z][a-z0-9]{0,9}){0,2}\z/', $value) === 1, (string) json_encode($value));
+            $lengths[strlen($value)] = true;
+        }
+        ksort($lengths);
+
+        Assert::same(array_keys($lengths), range(max($min, 1), min($max, 32)));
+    }
+
+    public static function hostnameWindowProvider(): iterable
+    {
+        yield 'one character' => [1, 1];
+        yield 'the long end' => [30, 32];
+        yield 'a band crossing label counts' => [10, 13];
+        yield 'two labels exactly' => [21, 22];
+        yield 'from zero' => [0, 3];
+    }
+
+    public function anOptionalMultipartBodyWithOptionalPropertiesMayBeEmpty(): void
+    {
+        $contract = self::contract(['requestBody' => ['content' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string']]]]]]], 'patch');
+        $arbitrary = (new RequestCaseArbitrary())->forOperation($contract->operation('x'));
+        $empty = 0;
+        for ($seed = 0; $seed < 200; ++$seed) {
+            $body = $arbitrary->generate(new Random($seed))->value['body'] ?? null;
+            if (is_array($body) && ($body['parts'] ?? null) === []) {
+                ++$empty;
+            }
+        }
+
+        Assert::true($empty > 0);
+    }
+
+    public function aRequiredFormBodyKeepsItsOwnMinPropertiesAndExtras(): void
+    {
+        $contract = self::contract(['requestBody' => ['required' => true, 'content' => ['application/x-www-form-urlencoded' => ['schema' => ['type' => 'object', 'minProperties' => 2, 'properties' => ['a' => ['type' => 'string']], 'additionalProperties' => ['type' => 'string']]]]]], 'patch');
+        $arbitrary = (new RequestCaseArbitrary())->forOperation($contract->operation('x'));
+        for ($seed = 0; $seed < 50; ++$seed) {
+            $value = $arbitrary->generate(new Random($seed))->value['body']['value'] ?? [];
+            Assert::true(is_array($value) && count($value) >= 2);
+        }
+    }
+
+    public function aRequiredFormBodyWithOptionalPropertiesSendsNoUndeclaredMember(): void
+    {
+        $contract = self::contract(['requestBody' => ['required' => true, 'content' => ['application/x-www-form-urlencoded' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string'], 'b' => ['type' => 'string']]]]]]], 'patch');
+        $arbitrary = (new RequestCaseArbitrary())->forOperation($contract->operation('x'));
+        for ($seed = 0; $seed < 100; ++$seed) {
+            $value = $arbitrary->generate(new Random($seed))->value['body']['value'] ?? [];
+            Assert::true(is_array($value) && $value !== [] && array_diff(array_keys($value), ['a', 'b']) === []);
+        }
     }
 
     private static function contract(array $operation, string $method, string $openapi = '3.1.0'): Contract
