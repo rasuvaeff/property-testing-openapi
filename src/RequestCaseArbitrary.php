@@ -318,9 +318,6 @@ final readonly class RequestCaseArbitrary
      */
     private function nonEmptyBody(array $schema): array
     {
-        if (isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > 0) {
-            return $schema;
-        }
         // A required body is never `null` either: an OAS 3.0 `nullable` or
         // a 3.1 `null` member would draw no payload at all.
         unset($schema['nullable']);
@@ -328,6 +325,9 @@ final readonly class RequestCaseArbitrary
             /** @var array<array-key, mixed> $types */
             $types = $schema['type'];
             $schema['type'] = array_values(array_filter($types, static fn(mixed $type): bool => $type !== 'null'));
+        }
+        if (isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > 0) {
+            return $schema;
         }
         $nonEmpty = SchemaShape::nonEmpty($schema);
         if (is_array($schema['properties'] ?? null) && $schema['properties'] !== []) {
