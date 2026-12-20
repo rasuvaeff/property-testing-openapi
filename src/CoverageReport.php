@@ -18,6 +18,7 @@ namespace Rasuvaeff\PropertyTesting\OpenApi;
  *     covered: list<string>,
  *     uncovered: list<string>,
  *     statuses: array<string, array<int, positive-int>>,
+ *     skipped: array<string, array<string, string>>,
  * }
  *
  * @api
@@ -29,21 +30,25 @@ final readonly class CoverageReport
      * @param list<string> $covered
      * @param list<string> $uncovered
      * @param array<string, array<int, positive-int>> $statuses
+     * @param array<string, array<string, string>> $skipped per operation, the
+     *        parts the run did not exercise and why
      */
     public function __construct(
         public array $selected,
         public array $covered,
         public array $uncovered,
         public array $statuses,
+        public array $skipped = [],
     ) {}
 
     public function isComplete(): bool
     {
-        return $this->uncovered === [];
+        return $this->uncovered === [] && $this->skipped === [];
     }
 
     /**
-     * Opt-in gate: fails when any selected operation never ran a trial.
+     * Opt-in gate: fails when any selected operation never ran a trial or
+     * skipped a part of itself (a phase, a request media type).
      *
      * @throws CoverageIncomplete
      */
@@ -67,13 +72,14 @@ final readonly class CoverageReport
             'covered' => $this->covered,
             'uncovered' => $this->uncovered,
             'statuses' => $this->statuses,
+            'skipped' => $this->skipped,
         ];
     }
 
     public function toJson(): string
     {
         return json_encode(
-            ['selected' => $this->selected, 'covered' => $this->covered, 'uncovered' => $this->uncovered, 'statuses' => (object) $this->statuses],
+            ['selected' => $this->selected, 'covered' => $this->covered, 'uncovered' => $this->uncovered, 'statuses' => (object) $this->statuses, 'skipped' => (object) $this->skipped],
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
     }

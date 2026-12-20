@@ -86,8 +86,11 @@ final readonly class MultipartBodies
             $requiredNames[$name] = true;
         }
         $shape = [];
+        /** @var array<string, ArbitraryInterface> $forced */
+        $forced = [];
+        $sendsRequired = false;
         foreach ($properties as $name => $property) {
-            if (!is_string($name) || !is_array($property) || array_is_list($property)) {
+            if (!is_string($name) || !is_array($property) || ($property !== [] && array_is_list($property))) {
                 throw UnsupportedGeneration::forSchema('Multipart properties must contain named schema objects');
             }
             /** @var array<string, mixed> $property */
@@ -96,6 +99,7 @@ final readonly class MultipartBodies
                 continue;
             }
             $required = isset($requiredNames[$name]);
+            $sendsRequired = $sendsRequired || $required;
             // A required container has to be generated non-empty here as well
             // as for a form body: an empty array becomes zero parts, and a
             // multipart entity with no parts is not one — RFC 2046 §5.1.1
@@ -103,12 +107,26 @@ final readonly class MultipartBodies
             // generator just called valid.
             $value = $this->property($required ? SchemaShape::nonEmpty($property) : $property);
             $shape[$name] = $required ? $value : Presence::optional($value);
+            $forced[$name] = $required ? $value : $this->property(SchemaShape::nonEmpty($property));
+        }
+        $nonEmpty = isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > 0;
+        if ($nonEmpty && $shape === []) {
+            throw UnsupportedGeneration::forSchema('a required multipart body needs at least one property it can send');
         }
         if ($shape === []) {
             return Gen::constant([]);
         }
+        $record = Gen::record($shape);
+        if ($nonEmpty && !$sendsRequired) {
+            // Every member optional, yet the body may not be empty (#185):
+            // one member, picked by weight, is sent whatever the others do.
+            $record = Gen::frequency(array_map(
+                static fn(string $name): array => [1, Gen::record(array_replace($shape, [$name => $forced[$name]]))],
+                array_keys($shape),
+            ));
+        }
 
-        return Gen::map(Gen::record($shape), /** @param array<array-key, mixed> $values */ static function (array $values): array {
+        return Gen::map($record, /** @param array<array-key, mixed> $values */ static function (array $values): array {
             $result = [];
             foreach (array_keys($values) as $name) {
                 if (is_array($values[$name]) && ($values[$name]['included'] ?? null) === false) {
@@ -132,7 +150,7 @@ final readonly class MultipartBodies
         }
         if (SchemaShape::isArray($schema)) {
             $items = $schema['items'] ?? null;
-            if (!is_array($items) || array_is_list($items)) {
+            if (!is_array($items) || ($items !== [] && array_is_list($items))) {
                 throw UnsupportedGeneration::forSchema('Multipart array items must be a schema object');
             }
             /** @var array<string, mixed> $items */

@@ -2568,14 +2568,27 @@ final class RequestCaseArbitraryTest
         (new RequestCaseArbitrary())->forOperation($contract->operation('pets.list'));
     }
 
-    public function multipartWithoutPropertiesProducesAnEmptyPartList(): void
+    public function multipartWithoutPropertiesProducesAnEmptyPartListWhenOptional(): void
     {
-        $operation = new Operation(key: 'op', operationId: 'op', method: 'POST', path: '/op', requestBody: ['required' => true, 'content' => ['multipart/form-data' => ['schema' => ['type' => 'object']]]]);
+        $operation = new Operation(key: 'op', operationId: 'op', method: 'POST', path: '/op', requestBody: ['content' => ['multipart/form-data' => ['schema' => ['type' => 'object']]]]);
 
-        $case = (new RequestCaseArbitrary())->forOperation($operation)->generate(new Random(3))->value;
+        $case = (new RequestCaseArbitrary())->forOperation($operation)->generate(new Random(2))->value;
 
         Assert::same($case['body']['parts'] ?? null, []);
         Assert::same($case['body']['encoding'] ?? null, 'multipart');
+    }
+
+    /**
+     * A required multipart body with no property to send can only be empty,
+     * and an entity with no parts is not one (#185).
+     */
+    public function aRequiredMultipartBodyWithoutPropertiesIsRefused(): void
+    {
+        $operation = new Operation(key: 'op', operationId: 'op', method: 'POST', path: '/op', requestBody: ['required' => true, 'content' => ['multipart/form-data' => ['schema' => ['type' => 'object']]]]);
+
+        Expect::exception(UnsupportedGeneration::class)->withMessage('Unsupported OpenAPI schema generation for operation "op", request body "multipart/form-data": a required multipart body needs at least one property it can send');
+
+        (new RequestCaseArbitrary())->forOperation($operation);
     }
 
     /**

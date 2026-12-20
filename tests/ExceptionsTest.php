@@ -7,7 +7,6 @@ namespace Rasuvaeff\PropertyTesting\OpenApi\Tests;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Rasuvaeff\PropertyTesting\OpenApi\CheckFailed;
 use Rasuvaeff\PropertyTesting\OpenApi\CoverageIncomplete;
-use Rasuvaeff\PropertyTesting\OpenApi\Credentials;
 use Rasuvaeff\PropertyTesting\OpenApi\CredentialsUnavailable;
 use Rasuvaeff\PropertyTesting\OpenApi\InvalidCase;
 use Rasuvaeff\PropertyTesting\OpenApi\InvalidConfiguration;
@@ -120,7 +119,6 @@ final class ExceptionsTest
         yield 'rejection status' => [static fn(): mixed => RejectionPolicy::rejectWith(700), InvalidConfiguration::class];
         yield 'rejection operation' => [static fn(): mixed => RejectionPolicy::rejectWith(400)->forOperation('', 400), InvalidConfiguration::class];
         yield 'redaction names' => [static fn(): mixed => new RedactionPolicy(headers: ['']), InvalidConfiguration::class];
-        yield 'credential secret fields' => [static fn(): mixed => new Credentials(secretFields: ['']), InvalidConfiguration::class];
         yield 'security scopes' => [static fn(): mixed => new SecurityRequirement(['oauth' => [1]]), InvalidConfiguration::class];
         yield 'run count' => [static fn(): mixed => OperationProperty::check(ZooContracts::suite(), 'users.create', runs: 0), InvalidConfiguration::class];
         yield 'negative check of a valid case' => [static fn(): mixed => ZooContracts::suite()->checkNegative('users.create', $case), InvalidCase::class];

@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\StreamFactoryInterface;
 use Rasuvaeff\OpenApiContract\Contract;
 use Rasuvaeff\OpenApiContract\Operation;
+use Rasuvaeff\OpenApiContract\UnknownOperation;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
 
@@ -87,7 +88,7 @@ final class ContractSuite
     {
         $suite = clone $this;
         foreach ($operationKeys as $key) {
-            $this->contract->operation($key);
+            $this->documented($key);
             $suite->selected[] = $key;
         }
 
@@ -189,7 +190,7 @@ final class ContractSuite
      * reproducer of {@see reproduce()} and the minimal case
      * {@see OperationProperty} prints when a phase is falsified. Without it
      * only the default header set (`Authorization`, `Proxy-Authorization`,
-     * `Set-Cookie`) is redacted, and a secret the document carries in a
+     * `Cookie`, `Set-Cookie`) is redacted, and a secret the document carries in a
      * query parameter, a cookie, an `X-Api-Key` header or a body member is
      * printed as generated (#124).
      */
@@ -199,6 +200,28 @@ final class ContractSuite
         $suite->redaction = $policy;
 
         return $suite;
+    }
+
+    /**
+     * Records into the configured {@see OperationCoverage}, if any, a part
+     * of an operation the run did not exercise; {@see OperationProperty}
+     * calls it for a skipped negative phase and for every request media
+     * type the generator does not draw.
+     */
+    public function recordSkip(string $operationKey, string $part, string $reason): void
+    {
+        $this->coverage?->skip($operationKey, $part, $reason);
+    }
+
+    /**
+     * Request media types of a selected operation the valid phase never
+     * draws, with the reason ({@see RequestCaseArbitrary::skippedMediaTypes()}).
+     *
+     * @return array<string, string>
+     */
+    public function skippedMediaTypes(string $operationKey): array
+    {
+        return $this->valid->skippedMediaTypes($this->requireSelected($operationKey));
     }
 
     /**
@@ -225,7 +248,7 @@ final class ContractSuite
             if (in_array($key, $this->excluded, strict: true) || in_array($key, $keys, strict: true)) {
                 continue;
             }
-            $operation = $this->contract->operation($key);
+            $operation = $this->documented($key);
             if (!$this->unsafeAllowed && !in_array($operation->method, self::SAFE_METHODS, strict: true)) {
                 throw new SuiteConfigurationError(sprintf('Operation "%s" uses unsafe method %s; call allowUnsafeOperations() to include it', $key, $operation->method));
             }
@@ -422,6 +445,21 @@ final class ContractSuite
         CaseShape::assert($case);
 
         return (new RequestReproducer($this->materializer))->redact($case, $this->redaction ?? new RedactionPolicy());
+    }
+
+    private function documented(string $key): Operation
+    {
+        try {
+            return $this->contract->operation($key);
+        } catch (UnknownOperation) {
+            // The key is the `operationId`, not `<id>.<method>`; say which
+            // ones exist instead of only which one does not (#185).
+            throw new UnknownOperation(sprintf(
+                'Operation "%s" is not present in the OpenAPI document; the key is the operationId, available: %s',
+                $key,
+                implode(', ', array_map(static fn(Operation $operation): string => $operation->key, $this->contract->operations())),
+            ));
+        }
     }
 
     private function requireSelected(string $operationKey): Operation

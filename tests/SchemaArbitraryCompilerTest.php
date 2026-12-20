@@ -871,7 +871,7 @@ final class SchemaArbitraryCompilerTest
             ['enum' => 'invalid'],
             ['properties' => 'invalid'],
             ['required' => 'invalid'],
-            ['items' => []],
+            ['type' => 'array', 'items' => ['x']],
         ] as $schema) {
             try {
                 $compiler->compile($schema);

@@ -135,6 +135,17 @@ final class RequestReproducerTest
         Assert::false(str_contains($curl, 'secret'));
     }
 
+    public function redactsACookieHeaderOfTheCaseByDefault(): void
+    {
+        $redacted = $this->reproducer()->redact([
+            'operationKey' => 'headers', 'path' => [], 'query' => [],
+            'headers' => ['Cookie' => 'sid=secret', 'X-Trace' => 'visible'], 'cookies' => ['theme' => 'dark'], 'body' => null, 'misuse' => null,
+        ], new RedactionPolicy());
+
+        Assert::same($redacted['headers'], ['Cookie' => '[redacted]', 'X-Trace' => 'visible']);
+        Assert::same($redacted['cookies'], ['theme' => 'dark']);
+    }
+
     public function ignoresMissingAndNonJsonBodyRedactionPaths(): void
     {
         $curl = $this->reproducer()->curl($this->operation(), [

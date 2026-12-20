@@ -18,9 +18,11 @@ use Rasuvaeff\OpenApiContract\Operation;
  * arrives from the case as one opaque string and its name is the only thing
  * left to judge it by. A cookie is different: it reaches the request through
  * `$case['cookies']`, where the policy can name one member and leave the rest
- * readable — so redacting the whole `Cookie` header made
- * {@see RedactionPolicy::$cookies} unobservable, which is to say inert. It is
- * not in the default set for that reason.
+ * readable — so redacting the whole rendered `Cookie` header made
+ * {@see RedactionPolicy::$cookies} unobservable, which is to say inert. The
+ * default set is applied to the case's own headers, not to the rendered
+ * request: a `Cookie` the case carries as a header is redacted on its name
+ * like `Authorization` (#185), and cookie parameters stay named one by one.
  *
  * Redaction is applied to the case, not to the request: {@see redact()} is
  * what {@see curl()} renders, and it is also what {@see OperationProperty}
@@ -35,7 +37,7 @@ use Rasuvaeff\OpenApiContract\Operation;
  */
 final readonly class RequestReproducer
 {
-    private const array DEFAULT_REDACTED_HEADERS = ['authorization', 'proxy-authorization', 'set-cookie'];
+    private const array DEFAULT_REDACTED_HEADERS = ['authorization', 'proxy-authorization', 'cookie', 'set-cookie'];
 
     private const string REDACTED = '[redacted]';
 

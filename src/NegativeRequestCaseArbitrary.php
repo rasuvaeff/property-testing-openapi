@@ -461,8 +461,12 @@ final readonly class NegativeRequestCaseArbitrary
     {
         $covered = [];
         $skipped = [];
-        foreach ($this->categories($operation) as ['kind' => $kind, 'side' => $side, 'find' => $find]) {
+        foreach ($this->categories($operation) as ['kind' => $kind, 'side' => $side, 'find' => $find, 'build' => $build]) {
             try {
+                // Built, not only found: a target the category cannot draw a
+                // case for is not exercised, and reporting it covered was the
+                // claim #185 retracts.
+                $build();
                 foreach ($find() as $target) {
                     $covered[] = ['kind' => $kind, 'location' => $target['location'], 'name' => $target['name']];
                 }

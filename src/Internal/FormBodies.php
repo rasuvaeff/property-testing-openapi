@@ -41,7 +41,7 @@ final readonly class FormBodies
         }
         $this->assertEncoding($definition['encoding'] ?? []);
         /** @var ArbitraryInterface<mixed> $form */
-        $form = Gen::map($this->bodySchemas->compile($this->nonEmptyRequiredProperties($this->explodedObjectsWithoutExtras($schema, $definition['encoding'] ?? []))), static fn(mixed $value): array => [
+        $form = Gen::map($this->bodySchemas->compile($this->nonEmptyRequiredProperties($this->explodedObjectsWithoutExtras($this->extrasOnlyWhenNeeded($schema), $definition['encoding'] ?? []))), static fn(mixed $value): array => [
             'mediaType' => $mediaType,
             'encoding' => 'form',
             'value' => $value,
@@ -95,6 +95,27 @@ final readonly class FormBodies
         }
 
         return array_merge($schema, ['properties' => $properties]);
+    }
+
+    /**
+     * A JSON body draws undeclared members beside declared ones when
+     * `additionalProperties` is a schema (#185). A form body does not: its
+     * members arrive as text, and only declared properties are read back by
+     * their schema, so an extra is drawn only where `minProperties` needs
+     * one — as before.
+     *
+     * @param Schema $schema
+     * @return Schema
+     */
+    private function extrasOnlyWhenNeeded(array $schema): array
+    {
+        /** @var array<array-key, mixed> $properties */
+        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
+        if (!is_array($schema['additionalProperties'] ?? null) || (isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > count($properties))) {
+            return $schema;
+        }
+
+        return array_merge($schema, ['additionalProperties' => true]);
     }
 
     /**

@@ -21,11 +21,16 @@ final class CoverageIncomplete extends \RuntimeException implements OpenApiPrope
 
     public static function forReport(CoverageReport $report): self
     {
-        return new self($report, sprintf(
-            'Operation coverage is incomplete: %d of %d selected operation(s) never ran a trial (%s)',
-            count($report->uncovered),
-            count($report->selected),
-            implode(', ', $report->uncovered),
-        ));
+        $parts = [];
+        if ($report->uncovered !== []) {
+            $parts[] = sprintf('%d of %d selected operation(s) never ran a trial (%s)', count($report->uncovered), count($report->selected), implode(', ', $report->uncovered));
+        }
+        foreach ($report->skipped as $key => $skipped) {
+            foreach ($skipped as $part => $reason) {
+                $parts[] = sprintf('operation "%s" skipped %s: %s', $key, $part, $reason);
+            }
+        }
+
+        return new self($report, 'Operation coverage is incomplete: ' . implode('; ', $parts));
     }
 }

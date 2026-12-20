@@ -93,7 +93,8 @@ Public API:
   `ContractSuite::credentials()` drives it for a suite) model OR alternatives and AND schemes
   without putting secrets in generated cases; an empty requirement object
   selects anonymous credentials without calling the provider.
-- `Credentials` accepts string or list<string> values, normalizes its public
+- `Credentials(headers, query, cookies)` accepts string or list<string> values
+  (there is no `secretFields`: what a rendering hides is `RedactionPolicy`), normalizes its public
   headers/query/cookies maps to list<string>, and applies them at materialization
   time; pass the selected credentials as the optional third argument to
   `RequestMaterializer::materialize`.
@@ -191,7 +192,8 @@ Public API:
   `CoverageIncomplete`) implements the marker `OpenApiPropertyTestingException`.
 - `ContractSuite::fromContract(Contract, RequestFactoryInterface, StreamFactoryInterface)`
   builds the framework-neutral suite model. Fluent configuration:
-  `operations(list)` (explicit allow-list, unknown keys throw),
+  `operations(list)` (explicit allow-list; a key is the `operationId`, an
+  unknown one throws `UnknownOperation` listing the available keys),
   `allSafeOperations()` (opt-in for GET/HEAD), `exclude(list)`,
   `allowUnsafeOperations()` (required for unsafe methods; without it
   `operationKeys()` throws `SuiteConfigurationError`),
@@ -261,7 +263,8 @@ Public API:
   `redact(array $case, RedactionPolicy)` are the `@internal` standalone forms;
   `RedactionPolicy(headers, queryParameters, cookies, bodyPaths)` names extra
   redactions on top of the default header set (Authorization,
-  Proxy-Authorization, Set-Cookie — not Cookie: cookies are named one by one).
+  Proxy-Authorization, Cookie, Set-Cookie — matched against the case's own
+  headers; cookie parameters are named one by one).
   Body previews are byte-bounded and UTF-8 safe.
 - `SuiteConfigurationError` for selection/transport misconfiguration;
   `CheckFailed` for built-in check failures.
@@ -322,14 +325,20 @@ Public API:
   transport (a 5xx counts). Hold one instance per run (static property) —
   suites rebuilt per test case and suites derived by fluent calls share it.
   `record(string, int)`, `exercised(): list<string>`,
+  `skip(string $operationKey, string $part, string $reason)` (what
+  `OperationProperty` records for a skipped negative phase or an undrawn
+  request media type, via `ContractSuite::recordSkip()`;
+  `ContractSuite::skippedMediaTypes(string): array<string, string>`),
   `report(list<string> $selected): CoverageReport`.
 - `ContractSuite::coverageReport(): CoverageReport` restricts the record to
   `operationKeys()`; throws `SuiteConfigurationError` without a record.
 - `CoverageReport` (readonly): `selected`, `covered`, `uncovered` (selection
   order), `statuses: array<string, array<int, positive-int>>` (sorted, only
-  selected operations), `isComplete()`, `assertComplete()` (opt-in gate,
+  selected operations), `skipped: array<string, array<string, string>>`
+  (part => reason; any skip makes the report incomplete), `isComplete()`,
+  `assertComplete()` (opt-in gate,
   throws `CoverageIncomplete` with `$report`), `toArray()`, `toJson()`
-  (stable, `statuses` always a JSON object). Statuses are diagnostics, not a
+  (stable, `statuses` and `skipped` always JSON objects). Statuses are diagnostics, not a
   gate. Merge per-process reports outside the package.
 
 `CaseData` (`@psalm-import-type CaseData from ContractSuite`; parts

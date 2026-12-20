@@ -77,7 +77,7 @@ final class OperationCoverageTest
         $report = (new OperationCoverage())->report([]);
 
         Assert::true($report->isComplete());
-        Assert::same($report->toJson(), '{"selected":[],"covered":[],"uncovered":[],"statuses":{}}');
+        Assert::same($report->toJson(), '{"selected":[],"covered":[],"uncovered":[],"statuses":{},"skipped":{}}');
         $report->assertComplete();
     }
 
@@ -117,7 +117,7 @@ final class OperationCoverageTest
 
         Assert::same(
             $report->toJson(),
-            '{"selected":["pets.get","pets/ünicode","ping"],"covered":["pets.get","pets/ünicode"],"uncovered":["ping"],"statuses":{"pets.get":{"204":2},"pets/ünicode":{"404":1}}}',
+            '{"selected":["pets.get","pets/ünicode","ping"],"covered":["pets.get","pets/ünicode"],"uncovered":["ping"],"statuses":{"pets.get":{"204":2},"pets/ünicode":{"404":1}},"skipped":{}}',
         );
         Assert::same(json_decode($report->toJson(), associative: true), $report->toArray());
     }

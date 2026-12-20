@@ -154,7 +154,7 @@ final readonly class ScalarArbitraries
             'date' => Gen::map(Gen::datetime(), static function (DateTimeImmutable $value): string {
                 return $value->format('Y-m-d');
             }),
-            'hostname' => $this->hostname(),
+            'hostname' => $this->hostname($min, $max),
             'ipv6' => $this->ipv6(),
             'time' => $this->time(),
             'duration' => $this->duration(),
@@ -186,12 +186,39 @@ final readonly class ScalarArbitraries
      *
      * @return ArbitraryInterface<string>
      */
-    private function hostname(): ArbitraryInterface
+    private function hostname(int $min, int $max): ArbitraryInterface
     {
-        /** @var ArbitraryInterface<string> $hostname */
-        $hostname = Gen::stringMatching('^[a-z][a-z0-9]{0,9}(\\.[a-z][a-z0-9]{0,9}){0,2}$');
+        [$shortest, $longest] = self::FORMAT_LENGTHS['hostname'];
+        if ($min <= $shortest && $max >= $longest) {
+            /** @var ArbitraryInterface<string> $hostname */
+            $hostname = Gen::stringMatching('^[a-z][a-z0-9]{0,9}(\\.[a-z][a-z0-9]{0,9}){0,2}$');
 
-        return $hostname;
+            return $hostname;
+        }
+
+        // A length window is met by construction, not by filtering the draw
+        // above: its long names are rare, and a filter for them exhausts
+        // (#185). The length is drawn first, then split into one to three
+        // labels of one to ten characters.
+        return Gen::flatMap(
+            Gen::intBetween(max($min, $shortest), min($max, $longest)),
+            static fn(int $length): ArbitraryInterface => Gen::flatMap(
+                Gen::intBetween(intdiv($length + 11, 11), min(3, intdiv($length + 1, 2))),
+                static function (int $labels) use ($length): ArbitraryInterface {
+                    $characters = $length - ($labels - 1);
+                    $parts = [];
+                    for ($label = 0; $label < $labels; ++$label) {
+                        $size = intdiv($characters, $labels) + ($label < $characters % $labels ? 1 : 0);
+                        $parts[] = sprintf('[a-z][a-z0-9]{%d}', $size - 1);
+                    }
+
+                    /** @var ArbitraryInterface<string> $hostname */
+                    $hostname = Gen::stringMatching('^' . implode('\\.', $parts) . '$');
+
+                    return $hostname;
+                },
+            ),
+        );
     }
 
     /**
