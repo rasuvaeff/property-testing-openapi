@@ -31,6 +31,7 @@ use Rasuvaeff\OpenApiContract\Operation;
  *
  * @psalm-import-type CaseData from ContractSuite
  * @psalm-import-type BodyData from ContractSuite
+ * @psalm-import-type QueryStringData from ContractSuite
  *
  * @internal Reach it through {@see ContractSuite::reproduce()} and
  *           {@see ContractSuite::redact()}.
@@ -91,6 +92,9 @@ final readonly class RequestReproducer
                 $case['cookies'][$name] = $this->redactedLike($case['cookies'][$name]);
             }
         }
+        if (isset($case['querystring'])) {
+            $case['querystring'] = $this->redactedQueryString($case['querystring'], $policy->queryParameters);
+        }
         $body = $case['body'];
         if ($body === null) {
             return $case;
@@ -105,6 +109,42 @@ final readonly class RequestReproducer
         };
 
         return $case;
+    }
+
+    /**
+     * A `querystring` parameter is a query parameter to the policy: its own
+     * name hides the whole value, and the name of a top-level member hides
+     * that member, whatever it holds.
+     *
+     * @param QueryStringData $queryString
+     * @param list<non-empty-string> $names
+     * @return QueryStringData
+     */
+    private function redactedQueryString(array $queryString, array $names): array
+    {
+        $isWhole = in_array($queryString['name'], $names, strict: true);
+        if (!is_array($queryString['value'])) {
+            return $isWhole ? array_replace($queryString, ['value' => self::REDACTED]) : $queryString;
+        }
+        $value = $queryString['value'];
+        $hidden = $isWhole ? array_keys($value) : $names;
+        foreach ($hidden as $name) {
+            if (array_key_exists($name, $value)) {
+                $value = array_replace($value, [$name => $this->redactedMember($value[$name])]);
+            }
+        }
+
+        return array_replace($queryString, ['value' => $value]);
+    }
+
+    /** The marker in the shape of the member, so the form can still be written. */
+    private function redactedMember(mixed $member): string|array
+    {
+        if (!is_array($member) || $member === []) {
+            return $member === [] ? [] : self::REDACTED;
+        }
+
+        return array_is_list($member) ? [self::REDACTED] : array_fill_keys(array_keys($member), self::REDACTED);
     }
 
     /**

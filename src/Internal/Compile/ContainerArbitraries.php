@@ -7,6 +7,7 @@ namespace Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\AnyValue;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Probe;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 use Rasuvaeff\PropertyTesting\OpenApi\SchemaArbitraryCompiler;
@@ -36,7 +37,10 @@ final readonly class ContainerArbitraries
         private ?SchemaDirection $direction = null,
     ) {}
 
-    /** @param Schema $schema */
+    /**
+     * @param Schema $schema
+     * @return ArbitraryInterface<list<mixed>>
+     */
     public function array(array $schema): ArbitraryInterface
     {
         if (array_key_exists('prefixItems', $schema) || array_key_exists('contains', $schema) || array_key_exists('unevaluatedItems', $schema)) {
@@ -75,7 +79,10 @@ final readonly class ContainerArbitraries
         return Gen::uniqueArrayOf($element, $min, $max);
     }
 
-    /** @param Schema $schema */
+    /**
+     * @param Schema $schema
+     * @return ArbitraryInterface<list<mixed>>
+     */
     private function extendedArray(array $schema): ArbitraryInterface
     {
         if (($schema['uniqueItems'] ?? false) === true) {
@@ -147,7 +154,10 @@ final readonly class ContainerArbitraries
         return is_bool($value) ? $value : $this->facts->schemaObject($value, sprintf('%s must be a boolean or schema object', $keyword));
     }
 
-    /** @param Subschema $schema */
+    /**
+     * @param Subschema $schema
+     * @return ArbitraryInterface<mixed>
+     */
     private function compileSubschema(bool|array $schema): ArbitraryInterface
     {
         if ($schema === false) {
@@ -231,6 +241,7 @@ final readonly class ContainerArbitraries
     /**
      * @param Schema $schema
      * @param list<string> $excluded
+     * @return ArbitraryInterface<mixed>
      */
     public function object(array $schema, array $excluded = []): ArbitraryInterface
     {
@@ -295,16 +306,16 @@ final readonly class ContainerArbitraries
         // `true` stays without extras there (#185).
         $explicit = is_array($schema['additionalProperties'] ?? null);
         if (($additional === false && $patternArbitraries === []) || ($minProperties <= 0 && $shape !== [] && $patternArbitraries === [] && !$explicit)) {
-            return $base;
+            return AnyValue::of($base);
         }
         $entry = $this->extraEntry($this->extraName($patternArbitraries, $shape, $reserved, $propertyNames, $patterns), $patterns, $additional);
 
-        return Gen::flatMap($base, fn(array $values): ArbitraryInterface => $this->additionalProperties(
+        return AnyValue::of(Gen::flatMap($base, fn(array $values): ArbitraryInterface => $this->additionalProperties(
             $values,
             $minProperties,
             $maxProperties,
             $entry,
-        ));
+        )));
     }
 
     /**
@@ -337,7 +348,7 @@ final readonly class ContainerArbitraries
      * pattern, in declaration order.
      *
      * @param Schema $patterns
-     * @return array{array<string, Schema>, list<array{string, ArbitraryInterface}>}
+     * @return array{array<string, Schema>, list<array{string, ArbitraryInterface<string>}>}
      */
     private function patternKeys(array $patterns): array
     {
@@ -377,7 +388,7 @@ final readonly class ContainerArbitraries
      * @param null|Schema $propertyNames
      * @param array<string, true> $requiredNames
      * @param list<string> $excluded
-     * @return array{array<string, ArbitraryInterface>, array<array-key, true>, array<string, true>}
+     * @return array{array<string, ArbitraryInterface<mixed>>, array<array-key, true>, array<string, true>}
      */
     private function declaredMembers(array $properties, array $patterns, ?array $propertyNames, array $requiredNames, array $excluded): array
     {
@@ -468,8 +479,8 @@ final readonly class ContainerArbitraries
      * admits and claims, or — without patterns — a short lowercase name.
      * Never a declared or reserved one, never one `propertyNames` refuses.
      *
-     * @param list<array{string, ArbitraryInterface}> $patternArbitraries
-     * @param array<string, ArbitraryInterface> $shape
+     * @param list<array{string, ArbitraryInterface<string>}> $patternArbitraries
+     * @param array<string, ArbitraryInterface<mixed>> $shape
      * @param array<array-key, true> $reserved
      * @param null|Schema $propertyNames
      * @param array<string, Schema> $patterns
@@ -496,8 +507,8 @@ final readonly class ContainerArbitraries
             function (array $entry) use ($shape, $reserved, $propertyNames, $patterns): array {
                 /** @var string $pattern */
                 [$pattern, $source] = $entry;
-                $filtered = Gen::filter($source, function (mixed $name) use ($pattern, $shape, $reserved, $propertyNames, $patterns): bool {
-                    if (!is_string($name) || array_key_exists($name, $shape) || isset($reserved[$name])) {
+                $filtered = Gen::filter($source, function (string $name) use ($pattern, $shape, $reserved, $propertyNames, $patterns): bool {
+                    if (array_key_exists($name, $shape) || isset($reserved[$name])) {
                         return false;
                     }
                     if ($propertyNames !== null && !$this->matchesSchema($name, $propertyNames)) {
@@ -687,6 +698,7 @@ final readonly class ContainerArbitraries
      * recursive def and has no value at this depth.
      *
      * @param Schema $schema
+     * @return null|ArbitraryInterface<mixed>
      */
     private function producible(array $schema): ?ArbitraryInterface
     {
@@ -697,9 +709,13 @@ final readonly class ContainerArbitraries
         }
     }
 
+    /**
+     * @param ArbitraryInterface<mixed> $compiled
+     * @return ArbitraryInterface<mixed>
+     */
     private function optionalProperty(ArbitraryInterface $compiled): ArbitraryInterface
     {
-        return Gen::record(['present' => Gen::bool(), 'value' => $compiled]);
+        return AnyValue::of(Gen::record(['present' => Gen::bool(), 'value' => $compiled]));
     }
 
     /**

@@ -66,6 +66,7 @@ final readonly class OperationProperty
     /**
      * @param 'valid'|'negative' $phase
      * @param array<string, CaseData> $examples
+     * @param ArbitraryInterface<mixed> $cases
      */
     private static function run(
         ContractSuite $suite,

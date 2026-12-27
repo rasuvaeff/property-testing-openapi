@@ -67,6 +67,17 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   header `pattern` is probed at `forOperation()` time for the same reason —
   the same two halves as the path rule below. A CR or an LF reaching a
   materializer is refused by name, never encoded away.
+- `style: cookie` (OAS 3.2) is the cookie that is *not* encoded: the alphabet of
+  `separatorOf()` keeps plain strings to cookie octets without `%` and `+` (PHP
+  decodes `$_COOKIE`), and `ParameterSchemas::isCookieSafe()` judges the rest.
+  The pairs of any exploded cookie join with `; `, never `&`, which is an
+  ordinary character of a cookie value.
+- `querystring` is the one optional key of `CaseData`, and it stays optional: a
+  recorded case without it has to keep passing `CaseShape`, and an operation
+  that declares no such parameter must not draw anything for it. A value that is
+  present is never an empty query (`Internal\QueryStrings`), because PSR-7 and
+  the contract both read an empty query as no parameter. A query credential
+  beside it is refused — there is nothing to append to one value.
 - Keep parameter serialization location-aware. A path value must not escape its
   template segment after percent decoding: `Internal\ParameterSchemas` raises
   `minLength` to 1 on every path string, drops unsafe `enum` members, refuses
@@ -124,7 +135,7 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   location rule; a unit test on the compiler alone does not prove the wire.
 - The zoo doubles as the source of `openapi-contract`'s generated corpus.
   `bin/record-openapi-corpus` (monorepo root) replays `ZooContracts::document()`
-  and `legacyDocument()` through the generator and freezes the cases as JSON
+  and `legacyDocument()`/`modernDocument()` (OAS 3.2) through the generator and freezes the cases as JSON
   in that package, which cannot depend on this one. **Adding a zoo operation
   means re-recording**, or the corpus silently stops covering the feature the
   operation was added for — `bin/record-openapi-corpus --check` says whether

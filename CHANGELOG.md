@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.25.0 — 2026-12-27
+
+OpenAPI 3.2 requests, on `openapi-contract` ^0.20.
+
+- **Added:** the `in: querystring` parameter — the whole query string as one
+  JSON, form or text value — in valid cases, document examples, redaction and
+  the negative categories `missing-required`, `type`, `enum`, `const`,
+  `boundary`, `length`, `format` and `pattern` (`misuse.location` is
+  `querystring`). `CaseData` gains an optional `querystring` key; a case
+  recorded before it stays valid. Query credentials beside such a parameter
+  are refused with `UnsupportedGeneration`.
+- **Added:** `style: cookie`, which sends the name and the value as they are.
+- **Added:** an Example Object's `dataValue` in an OpenAPI 3.2 document.
+- **Changed:** `allSafeOperations()` selects `QUERY` operations, and they no
+  longer need `allowUnsafeOperations()`. Before OpenAPI 3.2 no document could
+  declare one.
+- **Fixed:** the pairs of an exploded list or object cookie are joined with
+  `; ` instead of `&`. `&` is an ordinary character of a cookie value, so the
+  contract rejected such a case although it was built valid.
+- **Fixed:** a form property whose array schema has an `enum` or a `const` and
+  no `items` is written; its cases were generated and then refused with
+  `InvalidCase`.
+
 ## 0.24.0 — 2026-12-20
 
 Legal schemas that were refused or generated invalid, and honest coverage

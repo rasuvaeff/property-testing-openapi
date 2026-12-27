@@ -106,7 +106,10 @@ final readonly class ScalarArbitraries
         return false;
     }
 
-    /** @param array<string, mixed> $schema */
+    /**
+     * @param array<string, mixed> $schema
+     * @return ArbitraryInterface<string>
+     */
     public function string(array $schema): ArbitraryInterface
     {
         $min = $this->facts->nonNegativeInt($schema, 'minLength', 0);
@@ -293,7 +296,10 @@ final readonly class ScalarArbitraries
         return $arbitrary;
     }
 
-    /** @param array<string, mixed> $schema */
+    /**
+     * @param array<string, mixed> $schema
+     * @return ArbitraryInterface<int>
+     */
     public function integer(array $schema): ArbitraryInterface
     {
         $schema = SchemaFacts::exclusiveBounds($schema, integer: true);
@@ -341,7 +347,10 @@ final readonly class ScalarArbitraries
         );
     }
 
-    /** @param array<string, mixed> $schema */
+    /**
+     * @param array<string, mixed> $schema
+     * @return ArbitraryInterface<float>
+     */
     public function number(array $schema): ArbitraryInterface
     {
         $schema = SchemaFacts::exclusiveBounds($schema, integer: false);
@@ -508,7 +517,7 @@ final readonly class ScalarArbitraries
         }
 
         $decoded = unpack('dvalue', $bits);
-        $adjacent = is_array($decoded) ? $decoded['value'] ?? null : null;
+        $adjacent = is_array($decoded) ? $decoded['value'] : null;
         if (!is_float($adjacent)) {
             throw new \LogicException('Unable to decode an adjacent float');
         }

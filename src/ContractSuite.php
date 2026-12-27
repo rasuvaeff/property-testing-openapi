@@ -28,11 +28,13 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
  * (`@psalm-import-type CaseData from ContractSuite`); a case that does not
  * have it is refused at every `@api` entry point with {@see InvalidCase}
  * naming the missing key (#128). A valid case carries `misuse: null`, a
- * negative one the misuse it was built with.
+ * negative one the misuse it was built with. `querystring` is there only when
+ * the operation declares such a parameter (OAS 3.2) and the case sends it.
  *
  * @psalm-type ParameterMap = array<string, string|list<string>|array<string, string>>
  * @psalm-type PartData = array{name: string, value: string, encoding: 'text'|'base64', contentType: string, headers: array<string, string>}
  * @psalm-type BodyData = array{boundary?: string, encoding: 'form'|'json'|'multipart'|'raw', mediaType: string, parts?: list<PartData>, value?: mixed}
+ * @psalm-type QueryStringData = array{name: string, mediaType: string, encoding: 'form'|'json'|'raw', value: mixed}
  * @psalm-type MisuseData = array{kind: non-empty-string, location: non-empty-string, name: string}
  * @psalm-type CaseData = array{
  *     operationKey: string,
@@ -42,6 +44,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
  *     cookies: ParameterMap,
  *     body: null|BodyData,
  *     misuse: null|MisuseData,
+ *     querystring?: QueryStringData,
  * }
  *
  * @psalm-import-type CoverageData from NegativeRequestCaseArbitrary
@@ -50,7 +53,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
  */
 final class ContractSuite
 {
-    private const array SAFE_METHODS = ['GET', 'HEAD'];
+    private const array SAFE_METHODS = ['GET', 'HEAD', 'QUERY'];
 
     /** @var list<string> */
     private array $selected = [];
@@ -96,7 +99,9 @@ final class ContractSuite
     }
 
     /**
-     * Adds every GET/HEAD operation of the document to the selection.
+     * Adds every operation of the document with a safe method to the
+     * selection: GET, HEAD and QUERY (OAS 3.2). A method listed under
+     * `additionalOperations` is not one: nothing here knows what it does.
      */
     public function allSafeOperations(): self
     {
@@ -281,6 +286,8 @@ final class ContractSuite
      * Weighted choice among every negative category the operation supports
      * constructively; an operation with no constructible category fails
      * closed with {@see UnsupportedGeneration}.
+     *
+     * @return ArbitraryInterface<CaseData>
      */
     public function negativeCases(string $operationKey): ArbitraryInterface
     {

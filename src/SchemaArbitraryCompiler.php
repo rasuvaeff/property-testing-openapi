@@ -10,6 +10,7 @@ use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\AnyValue;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\Annotations;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\CompositionArbitraries;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\ContainerArbitraries;
@@ -73,6 +74,7 @@ final readonly class SchemaArbitraryCompiler
 
     /**
      * @param array<string, mixed> $schema
+     * @return ArbitraryInterface<mixed>
      */
     public function compile(array $schema): ArbitraryInterface
     {
@@ -152,12 +154,12 @@ final readonly class SchemaArbitraryCompiler
         $type = $this->type($schema);
 
         return match ($type) {
-            'string' => $this->scalars->string($schema),
-            'integer' => $this->scalars->integer($schema),
-            'number' => $this->scalars->number($schema),
-            'boolean' => Gen::bool(),
-            'null' => Gen::constant(null),
-            'array' => $this->containers->array($schema),
+            'string' => AnyValue::of($this->scalars->string($schema)),
+            'integer' => AnyValue::of($this->scalars->integer($schema)),
+            'number' => AnyValue::of($this->scalars->number($schema)),
+            'boolean' => AnyValue::of(Gen::bool()),
+            'null' => AnyValue::of(Gen::constant(null)),
+            'array' => AnyValue::of($this->containers->array($schema)),
             'object' => $this->containers->object($schema),
             default => throw UnsupportedGeneration::forSchema(sprintf('type "%s" is not supported', $type)),
         };
@@ -179,6 +181,7 @@ final readonly class SchemaArbitraryCompiler
      * survives has no finite instance and fails closed.
      *
      * @param array<string, mixed> $schema
+     * @return ArbitraryInterface<mixed>
      */
     private function conditional(array $schema): ArbitraryInterface
     {
@@ -232,6 +235,7 @@ final readonly class SchemaArbitraryCompiler
      * out.
      *
      * @param array<string, mixed> $schema
+     * @return ArbitraryInterface<mixed>
      */
     private function dependencies(array $schema): ArbitraryInterface
     {
@@ -432,6 +436,8 @@ final readonly class SchemaArbitraryCompiler
      * a reference back to the def is unproducible and the containers around
      * it leave it out. A def whose leaf has no value at all (a required
      * member that is the def itself) has no finite instance, and is refused.
+     *
+     * @return ArbitraryInterface<mixed>
      */
     private function reference(mixed $reference): ArbitraryInterface
     {

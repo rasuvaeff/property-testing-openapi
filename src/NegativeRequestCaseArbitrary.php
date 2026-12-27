@@ -11,6 +11,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\ConstructibleCategories;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\BodyTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\JsonBodyWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 
 /**
  * Produces invalid request cases through constructive, corpus-safe mutations.
@@ -19,6 +20,8 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
  * invalidation and is never interpreted as a secret or a PSR-7 object.
  *
  * @psalm-import-type CaseData from ContractSuite
+ * @psalm-import-type QueryStringData from ContractSuite
+ * @psalm-import-type ValueTarget from ParameterTargets
  * @psalm-import-type Kind from JsonBodyWitness
  * @psalm-type CoverageData = array{
  *     covered: list<array{kind: non-empty-string, location: string, name: string}>,
@@ -30,7 +33,9 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
  * one of: `missing-required`, `type`, `enum`, `const`, `boundary`, `length`,
  * `format`, `pattern`, `additional-properties`, `media-type`,
  * `part-content-type`, `json-syntax`, located in `path`, `query`, `header`,
- * `cookie` or `body`.
+ * `cookie`, `querystring` or `body`. Under `querystring` (OAS 3.2) the name is
+ * the top-level member that was broken, or the parameter's own name when the
+ * whole value was.
  *
  * @api
  */
@@ -52,11 +57,14 @@ final readonly class NegativeRequestCaseArbitrary
 
     private BodyTargets $bodyTargets;
 
+    private QueryStrings $queryStrings;
+
     public function __construct(
         private RequestCaseArbitrary $valid = new RequestCaseArbitrary(),
     ) {
         $this->parameterTargets = new ParameterTargets();
         $this->bodyTargets = new BodyTargets();
+        $this->queryStrings = new QueryStrings();
     }
 
     /**
@@ -69,7 +77,7 @@ final readonly class NegativeRequestCaseArbitrary
         $targets = $this->parameterTargets->missingRequired($operation);
 
         return $this->overTargets($this->valid->forOperation($operation), $targets, static function (array $target): \Closure {
-            /** @var array{location: 'path'|'query'|'header'|'cookie'|'body', name: string} $target */
+            /** @var array{location: 'path'|'query'|'header'|'cookie'|'querystring'|'body', name: string} $target */
             $location = $target['location'];
             $name = $target['name'];
 
@@ -77,6 +85,8 @@ final readonly class NegativeRequestCaseArbitrary
                 /** @var CaseData $case */
                 if ($location === 'body') {
                     $case['body'] = null;
+                } elseif ($location === 'querystring') {
+                    unset($case['querystring']);
                 } else {
                     unset($case[self::CASE_KEYS[$location]][$name]);
                 }
@@ -419,21 +429,87 @@ final readonly class NegativeRequestCaseArbitrary
      * lets every category target optional parameters at all (#93).
      *
      * @param 'type'|'enum'|'const'|'boundary'|'length'|'format'|'pattern' $kind
-     * @param non-empty-list<array{location: 'path'|'query'|'header'|'cookie', name: string, invalid: string}> $targets
+     * @param non-empty-list<ValueTarget> $targets
      * @return ArbitraryInterface<CaseData>
      */
     private function parameter(string $kind, Operation $operation, array $targets): ArbitraryInterface
     {
-        return $this->overTargets($this->valid->forOperation($operation), $targets, static function (array $target) use ($kind): \Closure {
-            /** @var array{location: 'path'|'query'|'header'|'cookie', name: string, invalid: string} $target */
+        return $this->overTargets($this->withQueryString($operation), $targets, static function (array $target) use ($kind): \Closure {
+            /** @var ValueTarget $target */
             return static function (array $case) use ($kind, $target): array {
                 /** @var CaseData $case */
-                $case[self::CASE_KEYS[$target['location']]][$target['name']] = $target['invalid'];
-                $case['misuse'] = ['kind' => $kind, 'location' => $target['location'], 'name' => $target['name']];
+                $broken = self::withInvalid($case, $target);
+                $broken['misuse'] = ['kind' => $kind, 'location' => $target['location'], 'name' => $target['name']];
 
-                return $case;
+                return $broken;
             };
         });
+    }
+
+    /**
+     * The valid cases, each sending the querystring parameter where the
+     * operation declares one. The other maps take an invalid value for a
+     * parameter the case left out; a member of a query string needs the value
+     * around it.
+     *
+     * @return ArbitraryInterface<CaseData>
+     */
+    private function withQueryString(Operation $operation): ArbitraryInterface
+    {
+        $valid = $this->valid->forOperation($operation);
+        $present = $this->queryStrings->present($operation);
+        if (!$present instanceof ArbitraryInterface) {
+            return $valid;
+        }
+
+        /** @var ArbitraryInterface<CaseData> $carrying */
+        $carrying = Gen::map(Gen::record(['case' => $valid, 'querystring' => $present]), static function (array $draw): array {
+            /** @var array{case: CaseData, querystring: QueryStringData} $draw */
+            return array_merge($draw['case'], ['querystring' => $draw['querystring']]);
+        });
+
+        return $carrying;
+    }
+
+    /**
+     * @param CaseData $case
+     * @param ValueTarget $target
+     * @return CaseData
+     */
+    private static function withInvalid(array $case, array $target): array
+    {
+        $location = $target['location'];
+        $invalid = $target['invalid'];
+        if ($location === 'querystring' && isset($case['querystring'])) {
+            $case['querystring'] = self::queryStringWith($case['querystring'], $target['member'] ?? null, $invalid);
+
+            return $case;
+        }
+        if ($location === 'querystring' || !is_string($invalid)) {
+            throw new \LogicException('A querystring misuse needs a querystring value, and any other parameter misuse a wire string');
+        }
+        $case[self::CASE_KEYS[$location]][$target['name']] = $invalid;
+
+        return $case;
+    }
+
+    /**
+     * @param QueryStringData $queryString
+     * @param Witness $invalid
+     * @return QueryStringData
+     */
+    private static function queryStringWith(array $queryString, ?string $member, int|float|bool|string|array $invalid): array
+    {
+        if ($member === null) {
+            return array_replace($queryString, ['value' => $invalid]);
+        }
+
+        // `array_replace()` keeps a numeric member name in its place. A JSON
+        // value that is not an object (`null` under a type union) has no
+        // members to keep.
+        $members = is_array($queryString['value']) ? $queryString['value'] : [];
+
+        return array_replace($queryString, ['value' => array_replace($members, [$member => $invalid])]);
     }
 
     /**
@@ -604,7 +680,7 @@ final readonly class NegativeRequestCaseArbitrary
 
     /**
      * @param non-empty-string $kind
-     * @param \Closure(): list<array{location: string, name: string, invalid?: mixed}> $find
+     * @param \Closure(): list<array{location: string, name: string, invalid?: mixed, member?: null|string}> $find
      * @param \Closure(): ArbitraryInterface<CaseData> $build
      * @return array{kind: non-empty-string, side: 'parameter', find: \Closure(): list<array{location: string, name: string}>, build: \Closure(): ArbitraryInterface<CaseData>}
      */
@@ -635,7 +711,7 @@ final readonly class NegativeRequestCaseArbitrary
      * Drops the witness value from a target list: coverage reports where a
      * category lands, not what it writes there.
      *
-     * @param list<array{location: string, name: string, invalid?: mixed}> $targets
+     * @param list<array{location: string, name: string, invalid?: mixed, member?: null|string}> $targets
      * @return list<array{location: string, name: string}>
      */
     private function located(array $targets): array

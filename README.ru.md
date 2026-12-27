@@ -24,7 +24,7 @@ styles и JSON, form-urlencoded или multipart request body, после чег
 
 - PHP 8.3 – 8.6
 - `ext-mbstring`
-- `rasuvaeff/openapi-contract` ^0.19 и `rasuvaeff/property-testing-core` ^1.0
+- `rasuvaeff/openapi-contract` ^0.20 и `rasuvaeff/property-testing-core` ^1.0
 - реализации `psr/http-message`, `psr/http-factory` и
   `psr/http-server-handler`: PSR-17 factory материализует запросы, а
   `ContractSuite` гоняет PSR-15 handler в процессе
@@ -79,6 +79,28 @@ Required parameters и
 request bodies присутствуют всегда; для optional parameters и JSON body
 генерируются обе ветви - presence и absence. В нём нет credentials, поэтому
 case можно сохранять в property corpus.
+
+### OpenAPI 3.2
+
+- **`in: querystring`** — вся строка запроса как одно значение. Генерируется
+  как тело запроса с тем media type, который объявлен в `content`: JSON, форма
+  или текст под любым другим media type (строковая схема). В кейсе появляется
+  ещё один ключ, `querystring: {name, mediaType, encoding: 'json'|'form'|'raw',
+  value}`; его нет, если операция такой параметр не объявляет или кейс
+  опустил необязательный. Отправленное значение никогда не даёт пустую строку
+  запроса: контракт читает её как отсутствующий параметр.
+- **`style: cookie`** — имя и значение идут как есть. Обычные строки
+  генерируются из символов, допустимых в значении cookie, без `%` и `+`,
+  которые PHP декодирует в `$_COOKIE`. Член enum, const или pattern сохраняет
+  свои символы и отвергается только за `;`, управляющий символ или пробел на
+  краю.
+- **`QUERY`** считается безопасным методом; метод из `additionalOperations` —
+  нет, ему нужен `allowUnsafeOperations()`.
+- **`dataValue`** в Example Object читается так же, как `value`.
+
+Query-credentials нельзя совместить с параметром `querystring`: всё, что к нему
+дописано, становится частью его значения, поэтому `materialize()` бросает
+`UnsupportedGeneration`.
 
 Значение заголовка генерируется так, как его читает валидатор: как
 отправлено, с обрезанными пробелами по краям. Генерируемые строки остаются
@@ -185,7 +207,7 @@ $credentials = new Credentials(
 ```
 
 `NegativeRequestCaseArbitrary` предоставляет конструктивные negative-категории.
-`forOperation()` удаляет один обязательный query, header, cookie или body
+`forOperation()` удаляет один обязательный query, header, cookie, querystring или body
 и записывает `misuse.kind = 'missing-required'`. Path-параметр целью не
 бывает: его пропуск оставляет в request target литерал шаблона, который
 `string`-схема принимает, так что отсутствие ненаблюдаемо. Это единственная категория,
@@ -194,6 +216,9 @@ $credentials = new Credentials(
 который валидный кейс опустил, в негативном присутствует и проверяется по
 своей схеме ровно как обязательный; параметры перебираются в порядке
 объявления.
+В параметре `querystring` категории значений ломают один член верхнего уровня
+формы или JSON-объекта (`misuse.name` — имя члена) либо всё значение, если это
+JSON-скаляр, JSON-список или текст (`misuse.name` — имя параметра).
 `typeMismatchForOperation()` заменяет один scalar-параметр типа
 `integer`/`number`/`boolean`/`null` заведомо неверным wire-значением и записывает
 `misuse.kind = 'type'`. `enumMismatchForOperation()` аналогично выбирает
@@ -395,7 +420,7 @@ $suite->checkValid('pets.get', $case);
 документе есть.
 
 Selection по умолчанию пуст. `operations()` добавляет явные operation keys,
-`allSafeOperations()` — opt-in для всех GET/HEAD операций, `exclude()` удаляет
+`allSafeOperations()` — opt-in для всех GET/HEAD/QUERY операций, `exclude()` удаляет
 ключи. Операция с unsafe HTTP-методом должна быть указана явно **и** включена
 через `allowUnsafeOperations()`; selection с unsafe операцией без этого gate
 бросает `SuiteConfigurationError`, а не фильтрует её молча.
@@ -462,14 +487,14 @@ $suite = $suite->rejectionPolicy(
 `exampleCases()` строит именованные валидные cases из собственных
 `example`/`examples` документа (`DocumentExamples`): каждый parameter и
 request body отдают свои именованные примеры (map `examples` из Example
-Objects с `value`) и один безымянный (`example`, затем `example` Schema
+Objects с `value`, а в OAS 3.2 и с `dataValue`) и один безымянный (`example`, затем `example` Schema
 Object, затем первый элемент его списка `examples`). На каждое уникальное
 имя примера по всем частям строится один case, плюс case с именем `example`,
 если хоть одна часть объявляет безымянный пример; часть без примера под
 данным именем берёт свой безымянный, а без него — значение детерминированного
 базового case с фиксированным seed. Результат одинаков при любом
 `PROPERTY_SEED`, JSON-compatible и не содержит credentials. Example Objects
-только с `externalValue` и multipart body ничего не дают; пример, который
+только с `externalValue` или `serializedValue` и multipart body ничего не дают; пример, который
 нельзя представить как wire value (вложенный объект в parameter), бросает
 `UnsupportedGeneration`. Cases здесь не валидируются — пример, нарушающий
 собственную схему, падает в `checkValid()` до transport как любой другой
@@ -482,7 +507,9 @@ query-параметры, cookies и dot-separated JSON body paths поверх 
 набора заголовков (`Authorization`, `Proxy-Authorization`, `Cookie`,
 `Set-Cookie`), который сверяется с собственными заголовками кейса.
 Cookie-параметры policy называет по одному, так что остальная часть
-отрендеренной строки `Cookie` остаётся читаемой. Body preview ограничен по байтам и
+отрендеренной строки `Cookie` остаётся читаемой. Для параметра
+`querystring` в `queryParameters` указывают имя самого параметра (скрывает всё
+значение) или имена его членов верхнего уровня. Body preview ограничен по байтам и
 никогда не режет UTF-8 последовательность пополам.
 
 `redaction()` задаёт policy один раз на suite: её рендерит `reproduce()` по

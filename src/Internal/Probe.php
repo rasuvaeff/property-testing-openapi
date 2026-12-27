@@ -25,6 +25,7 @@ final readonly class Probe
 
     private const int SEED = 11;
 
+    /** @param ArbitraryInterface<mixed> $arbitrary */
     public static function yields(ArbitraryInterface $arbitrary): bool
     {
         return self::first($arbitrary) !== null;
@@ -35,6 +36,7 @@ final readonly class Probe
      * told apart from none: the deterministic value a compile-time decision
      * keeps, such as the header a multipart part always carries.
      *
+     * @param ArbitraryInterface<mixed> $arbitrary
      * @return null|array{value: mixed}
      */
     public static function first(ArbitraryInterface $arbitrary): ?array
@@ -54,9 +56,11 @@ final readonly class Probe
     /**
      * The arbitrary that admits nothing: the `false` schema, or a branch whose
      * conjunction is known to be empty.
+     *
+     * @return ArbitraryInterface<mixed>
      */
     public static function impossible(): ArbitraryInterface
     {
-        return Gen::filter(Gen::constant(null), static fn(): bool => false);
+        return AnyValue::of(Gen::filter(Gen::constant(null), static fn(): bool => false));
     }
 }
