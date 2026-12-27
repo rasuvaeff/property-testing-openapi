@@ -66,7 +66,10 @@ final readonly class MultipartBodies
         return $multipart;
     }
 
-    /** @param Schema $schema */
+    /**
+     * @param Schema $schema
+     * @return ArbitraryInterface<array<array-key, mixed>>
+     */
     private function values(array $schema): ArbitraryInterface
     {
         /** @var array<array-key, mixed> $properties */
@@ -86,7 +89,7 @@ final readonly class MultipartBodies
             $requiredNames[$name] = true;
         }
         $shape = [];
-        /** @var array<string, ArbitraryInterface> $forced */
+        /** @var array<string, ArbitraryInterface<mixed>> $forced */
         $forced = [];
         $sendsRequired = false;
         foreach ($properties as $name => $property) {
@@ -139,7 +142,10 @@ final readonly class MultipartBodies
         });
     }
 
-    /** @param Schema $schema */
+    /**
+     * @param Schema $schema
+     * @return ArbitraryInterface<mixed>
+     */
     private function property(array $schema): ArbitraryInterface
     {
         if ($this->isBinaryPart($schema)) {
@@ -167,9 +173,9 @@ final readonly class MultipartBodies
             $rawMaxItems = $schema['maxItems'] ?? null;
             $max = min(is_int($rawMaxItems) ? $rawMaxItems : $budget, $budget);
 
-            return ($schema['uniqueItems'] ?? false) === true
+            return AnyValue::of(($schema['uniqueItems'] ?? false) === true
                 ? Gen::uniqueArrayOf($item, $min, $max)
-                : Gen::arrayOf($item, $min, $max);
+                : Gen::arrayOf($item, $min, $max));
         }
         if (SchemaShape::isObject($schema)) {
             throw UnsupportedGeneration::forSchema('Nested multipart object properties are not supported');

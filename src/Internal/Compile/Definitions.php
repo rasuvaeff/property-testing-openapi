@@ -32,7 +32,7 @@ final class Definitions
      * A def name bound to an arbitrary while its body is compiled, or to
      * `null` while its leaf is: the level below the last one.
      *
-     * @var array<string, ArbitraryInterface|null>
+     * @var array<string, ArbitraryInterface<mixed>|null>
      */
     private array $bindings = [];
 
@@ -101,6 +101,8 @@ final class Definitions
     /**
      * What a reference to a bound def compiles to: the previous level, or
      * nothing at the leaf.
+     *
+     * @return null|ArbitraryInterface<mixed>
      */
     public function bound(string $name): ?ArbitraryInterface
     {
@@ -114,6 +116,7 @@ final class Definitions
      *
      * @param callable(): T $compile
      *
+     * @param null|ArbitraryInterface<mixed> $level
      * @return T
      */
     public function bind(string $name, ?ArbitraryInterface $level, callable $compile): mixed

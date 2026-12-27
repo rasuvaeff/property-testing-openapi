@@ -19,6 +19,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\CoverageReport;
 use Rasuvaeff\PropertyTesting\OpenApi\Credentials;
 use Rasuvaeff\PropertyTesting\OpenApi\CredentialsUnavailable;
 use Rasuvaeff\PropertyTesting\OpenApi\DocumentExamples;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\AnyValue;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\CompositionArbitraries;
@@ -82,6 +83,7 @@ use Testo\Test;
 
 #[Test]
 #[Covers(SchemaArbitraryCompiler::class)]
+#[Covers(AnyValue::class)]
 #[Covers(UndeclaredMediaType::class)]
 #[Covers(CaseMaps::class)]
 #[Covers(CompositionArbitraries::class)]

@@ -8,6 +8,7 @@ use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\AnyValue;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RawBodies;
@@ -110,7 +111,10 @@ final readonly class ResponseCaseArbitrary
         return $selected['definition'];
     }
 
-    /** @param array<string, mixed> $definition */
+    /**
+     * @param array<string, mixed> $definition
+     * @return ArbitraryInterface<mixed>
+     */
     private function headers(array $definition, string $operationKey, int $status): ArbitraryInterface
     {
         $headers = $definition['headers'] ?? [];
@@ -152,10 +156,10 @@ final readonly class ResponseCaseArbitrary
             $shape[$name] = $required ? $value : Gen::nullable($value);
         }
         if ($shape === []) {
-            return Gen::constant([]);
+            return AnyValue::of(Gen::constant([]));
         }
 
-        return Gen::map(Gen::record($shape), /** @param array<array-key, mixed> $values */ static function (array $values): array {
+        return AnyValue::of(Gen::map(Gen::record($shape), /** @param array<array-key, mixed> $values */ static function (array $values): array {
             $result = [];
             /** @var mixed $value */
             foreach ($values as $name => $value) {
@@ -170,7 +174,7 @@ final readonly class ResponseCaseArbitrary
             }
 
             return $result;
-        });
+        }));
     }
 
     /**
@@ -232,12 +236,13 @@ final readonly class ResponseCaseArbitrary
      * refuses the response only when it is all there is.
      *
      * @param array<string, mixed> $definition
+     * @return ArbitraryInterface<mixed>
      */
     private function body(array $definition, string $operationKey, int $status): ArbitraryInterface
     {
         $content = $definition['content'] ?? null;
         if (!is_array($content) || $content === []) {
-            return Gen::constant(null);
+            return AnyValue::of(Gen::constant(null));
         }
         /** @var list<array{int, ArbitraryInterface<mixed>}> $bodies */
         $bodies = [];

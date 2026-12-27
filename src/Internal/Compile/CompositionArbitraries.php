@@ -25,7 +25,10 @@ final readonly class CompositionArbitraries
         private Definitions $definitions,
     ) {}
 
-    /** @param array<string, mixed> $schema */
+    /**
+     * @param array<string, mixed> $schema
+     * @return null|ArbitraryInterface<mixed>
+     */
     public function combinator(array $schema): ?ArbitraryInterface
     {
         foreach (['anyOf', 'oneOf', 'allOf'] as $keyword) {
@@ -143,6 +146,7 @@ final readonly class CompositionArbitraries
      * because an integer it may admit cannot be told from one it does not.
      *
      * @param list<array<string, mixed>> $branches
+     * @return ArbitraryInterface<mixed>
      */
     private function numericOneOf(array $branches, int $integerIndex, int $numberIndex): ArbitraryInterface
     {
@@ -202,7 +206,10 @@ final readonly class CompositionArbitraries
         return (is_int($value) || is_float($value)) && $value > 0 ? $value : null;
     }
 
-    /** @param array<string, mixed> $schema */
+    /**
+     * @param array<string, mixed> $schema
+     * @return ArbitraryInterface<mixed>
+     */
     public function not(array $schema): ArbitraryInterface
     {
         if (!is_array($schema['not']) || ($schema['not'] !== [] && array_is_list($schema['not']))) {

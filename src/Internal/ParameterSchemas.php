@@ -326,8 +326,10 @@ final readonly class ParameterSchemas
         if ($format !== null && in_array($format, self::SLASH_FORMATS, strict: true)) {
             throw UnsupportedGeneration::forSchema(sprintf('path parameter format "%s" always carries a slash', $format));
         }
-        if (is_int($schema['minLength'] ?? 0)) {
-            $schema['minLength'] = max(1, (int) ($schema['minLength'] ?? 0));
+        if (!isset($schema['minLength'])) {
+            $schema['minLength'] = 1;
+        } elseif (is_int($schema['minLength'])) {
+            $schema['minLength'] = max(1, $schema['minLength']);
         }
 
         return $schema;

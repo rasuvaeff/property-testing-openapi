@@ -9,6 +9,7 @@ use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\AnyValue;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\FormBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartBodies;
@@ -228,10 +229,11 @@ final readonly class RequestCaseArbitrary
         return $skipped;
     }
 
+    /** @return ArbitraryInterface<mixed> */
     private function body(Operation $operation): ArbitraryInterface
     {
         if ($operation->requestBody === []) {
-            return Gen::constant(null);
+            return AnyValue::of(Gen::constant(null));
         }
         $content = $operation->requestBody['content'] ?? null;
         if (!is_array($content)) {

@@ -286,6 +286,8 @@ final class ContractSuite
      * Weighted choice among every negative category the operation supports
      * constructively; an operation with no constructible category fails
      * closed with {@see UnsupportedGeneration}.
+     *
+     * @return ArbitraryInterface<CaseData>
      */
     public function negativeCases(string $operationKey): ArbitraryInterface
     {
