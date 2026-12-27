@@ -35,6 +35,7 @@ final class ZooContracts
         'parts.create', 'owners.create',
         'prices.create', 'batches.create', 'hosts.create', 'notes.create', 'blobs.put',
         'animals.create', 'contacts.create', 'memos.create',
+        'reports.get', 'filters.query', 'lookups.get', 'sessions.get', 'documents.copy',
     ];
 
     /**
@@ -44,6 +45,14 @@ final class ZooContracts
      * @var list<string>
      */
     public const array LEGACY_OPERATIONS = ['search.get', 'narrowed.create', 'bounded.create', 'owners.create'];
+
+    /**
+     * The operations declared by the OAS 3.2 document: what the version added
+     * to a request.
+     *
+     * @var list<string>
+     */
+    public const array MODERN_OPERATIONS = ['reports.get', 'filters.query', 'lookups.get', 'sessions.get', 'documents.copy'];
 
     public static function contract(): Contract
     {
@@ -797,13 +806,91 @@ final class ZooContracts
         ];
     }
 
+    /** What OAS 3.2 added to a request. */
+    public static function modern(): Contract
+    {
+        return Contract::fromArray(self::modernDocument());
+    }
+
+    /** @return array<string, mixed> */
+    public static function modernDocument(): array
+    {
+        return [
+            'openapi' => '3.2.0',
+            'info' => ['title' => 'zoo 3.2', 'version' => '1'],
+            'paths' => [
+                // The whole query string as one form.
+                '/reports' => ['get' => [
+                    'operationId' => 'reports.get',
+                    'parameters' => [['name' => 'criteria', 'in' => 'querystring', 'required' => true, 'content' => ['application/x-www-form-urlencoded' => [
+                        'schema' => ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+                            'kind' => ['type' => 'string', 'enum' => ['daily', 'week+end']],
+                            'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100],
+                            'title' => ['type' => 'string', 'maxLength' => 6],
+                            'tags' => ['type' => 'array', 'items' => ['type' => 'string', 'maxLength' => 4], 'maxItems' => 3],
+                            'ids' => ['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 3],
+                        ]],
+                        'encoding' => ['ids' => ['style' => 'form', 'explode' => false]],
+                    ]]]],
+                    'responses' => ['204' => []],
+                ]],
+                // A JSON query string that may be absent, on the method 3.2
+                // gave a field of its own.
+                '/filters' => ['query' => [
+                    'operationId' => 'filters.query',
+                    'parameters' => [['name' => 'filter', 'in' => 'querystring', 'content' => ['application/json' => ['schema' => [
+                        'type' => 'object',
+                        'required' => ['state'],
+                        'additionalProperties' => false,
+                        'properties' => [
+                            'state' => ['type' => 'string', 'enum' => ['open', 'closed']],
+                            'depth' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 9],
+                            'note' => ['type' => ['string', 'null'], 'maxLength' => 5],
+                            'range' => ['type' => 'object', 'properties' => ['from' => ['type' => 'number']]],
+                        ],
+                    ]]]]],
+                    'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['type' => 'object', 'required' => ['q'], 'properties' => ['q' => ['type' => 'string', 'maxLength' => 5]]]]]],
+                    'responses' => ['204' => []],
+                ]],
+                // Text as the whole query string.
+                '/lookups' => ['get' => [
+                    'operationId' => 'lookups.get',
+                    'parameters' => [['name' => 'expression', 'in' => 'querystring', 'required' => true, 'content' => ['text/plain' => ['schema' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 8]]]]],
+                    'responses' => ['204' => []],
+                ]],
+                // `style: cookie` escapes nothing; `form` beside it does, and
+                // the pairs of both are joined with `; `.
+                '/sessions' => ['get' => [
+                    'operationId' => 'sessions.get',
+                    'parameters' => [
+                        ['name' => 'sid', 'in' => 'cookie', 'required' => true, 'style' => 'cookie', 'schema' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 12]],
+                        ['name' => 'scope', 'in' => 'cookie', 'style' => 'cookie', 'schema' => ['type' => 'array', 'items' => ['type' => 'string', 'maxLength' => 4], 'maxItems' => 3]],
+                        ['name' => 'theme', 'in' => 'cookie', 'style' => 'cookie', 'schema' => ['type' => 'string', 'enum' => ['50%25', 'dark']]],
+                        ['name' => 'seen', 'in' => 'cookie', 'style' => 'form', 'schema' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 9], 'maxItems' => 3]],
+                    ],
+                    'responses' => ['204' => []],
+                ]],
+                '/documents/{id}' => ['additionalOperations' => ['COPY' => [
+                    'operationId' => 'documents.copy',
+                    'parameters' => [['name' => 'id', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'integer', 'minimum' => 1]]],
+                    'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['type' => 'object', 'required' => ['name'], 'properties' => ['name' => ['type' => 'string', 'maxLength' => 5]]]]]],
+                    'responses' => ['204' => []],
+                ]]],
+            ],
+        ];
+    }
+
     /**
      * The suite that declares the operation, so callers do not repeat the
-     * 3.0/3.1 split.
+     * split by version.
      */
     public static function suiteFor(string $key): ContractSuite
     {
-        return in_array($key, self::LEGACY_OPERATIONS, strict: true) ? self::legacySuite() : self::suite();
+        return match (true) {
+            in_array($key, self::LEGACY_OPERATIONS, strict: true) => self::legacySuite(),
+            in_array($key, self::MODERN_OPERATIONS, strict: true) => self::modernSuite(),
+            default => self::suite(),
+        };
     }
 
     public static function suite(): ContractSuite
@@ -814,7 +901,7 @@ final class ZooContracts
         // added to one list and not the other is selected nowhere, and the
         // property that exercises it aborts before it can say why.
         return ContractSuite::fromContract(self::contract(), $factory, $factory)
-            ->operations(array_values(array_diff(self::VALID_OPERATIONS, self::LEGACY_OPERATIONS)))
+            ->operations(array_values(array_diff(self::VALID_OPERATIONS, self::LEGACY_OPERATIONS, self::MODERN_OPERATIONS)))
             ->allowUnsafeOperations()
             ->transport(self::transport());
     }
@@ -825,6 +912,16 @@ final class ZooContracts
 
         return ContractSuite::fromContract(self::legacy(), $factory, $factory)
             ->operations(self::LEGACY_OPERATIONS)
+            ->allowUnsafeOperations()
+            ->transport(self::transport());
+    }
+
+    public static function modernSuite(): ContractSuite
+    {
+        $factory = new Psr17Factory();
+
+        return ContractSuite::fromContract(self::modern(), $factory, $factory)
+            ->operations(self::MODERN_OPERATIONS)
             ->allowUnsafeOperations()
             ->transport(self::transport());
     }

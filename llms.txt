@@ -99,7 +99,7 @@ Public API:
   time; pass the selected credentials as the optional third argument to
   `RequestMaterializer::materialize`.
 - `NegativeRequestCaseArbitrary::forOperation(Operation)` removes one required
-  query/header/cookie/body component and records `misuse.kind =
+  query/header/cookie/querystring/body component and records `misuse.kind =
   'missing-required'`; a path parameter is never the target (omitting it
   leaves the template literal in the target, which a string schema accepts),
   and an operation with no other required component is skipped. It is the
@@ -194,7 +194,7 @@ Public API:
   builds the framework-neutral suite model. Fluent configuration:
   `operations(list)` (explicit allow-list; a key is the `operationId`, an
   unknown one throws `UnknownOperation` listing the available keys),
-  `allSafeOperations()` (opt-in for GET/HEAD), `exclude(list)`,
+  `allSafeOperations()` (opt-in for GET/HEAD/QUERY), `exclude(list)`,
   `allowUnsafeOperations()` (required for unsafe methods; without it
   `operationKeys()` throws `SuiteConfigurationError`),
   `transport(TransportInterface)`, `credentials(CredentialsProviderInterface)`,
@@ -204,11 +204,11 @@ Public API:
 - `ContractSuite::exampleCases(string $operationKey): array<string, CaseData>`
   (via the `@internal` `DocumentExamples::forOperation(Operation)`) derives named valid cases
   from the document's `example`/`examples`: parameter/media-type `examples`
-  map (Example Objects with `value`) -> named cases, one per distinct name
+  map (Example Objects with `value`, or `dataValue` in OAS 3.2) -> named cases, one per distinct name
   across all parts; `example`, then Schema Object `example`, then
   `examples[0]` -> the unnamed case `example`. Missing parts fall back to the
   unnamed example, then to a fixed-seed base case. Deterministic under every
-  seed; `externalValue`-only entries and multipart bodies contribute nothing;
+  seed; `externalValue`/`serializedValue`-only entries and multipart bodies contribute nothing;
   body examples lose their `readOnly` members; unrepresentable parameter
   examples throw `UnsupportedGeneration`. Not
   validated here: an invalid example fails `checkValid()` before transport.
@@ -264,7 +264,9 @@ Public API:
   `RedactionPolicy(headers, queryParameters, cookies, bodyPaths)` names extra
   redactions on top of the default header set (Authorization,
   Proxy-Authorization, Cookie, Set-Cookie — matched against the case's own
-  headers; cookie parameters are named one by one).
+  headers; cookie parameters are named one by one; for a `querystring`
+  parameter `queryParameters` takes its own name (the whole value) or the names
+  of its top-level members).
   Body previews are byte-bounded and UTF-8 safe.
 - `SuiteConfigurationError` for selection/transport misconfiguration;
   `CheckFailed` for built-in check failures.
@@ -342,12 +344,20 @@ Public API:
   gate. Merge per-process reports outside the package.
 
 `CaseData` (`@psalm-import-type CaseData from ContractSuite`; parts
-`ParameterMap`, `BodyData`, `PartData`, `MisuseData`) has `operationKey`,
+`ParameterMap`, `BodyData`, `PartData`, `QueryStringData`, `MisuseData`) has `operationKey`,
 separate path/query/headers/cookies maps,
 an optional JSON-compatible body: `{mediaType, encoding: 'json'|'raw'|'form', value}`
 or `{mediaType, encoding: 'multipart', boundary, parts}` (binary parts use base64), and
 `misuse: null`; `encoding: 'raw'` carries a `text/plain`/`application/octet-stream`
 body as it is, and the malformed payload of a `json-syntax` negative case.
+An operation with an `in: querystring` parameter (OAS 3.2) adds the optional key
+`querystring: {name, mediaType, encoding: 'json'|'form'|'raw', value}` — the
+whole query string as one value, never empty when sent; the key is absent when
+the case leaves the parameter out. Its value misuses have `location:
+'querystring'` and name the broken top-level member, or the parameter when the
+whole value is wrong. Query credentials beside it throw `UnsupportedGeneration`.
+`style: cookie` (OAS 3.2) sends a cookie as it is; a value with a `;`, a control
+character or a space at either end is refused.
 It must contain only JSON-compatible values and never secrets or PSR-7 objects.
 Multipart parts are scalar/binary only (nested objects/arrays throw
 `UnsupportedGeneration`); the part content type is the OAS default of the item

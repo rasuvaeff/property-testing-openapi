@@ -43,6 +43,15 @@ final readonly class CaseShape
                 throw new InvalidCase('Case "body" must be null or carry string "encoding" and "mediaType" members');
             }
         }
+        // The one optional key: only an operation of an OAS 3.2 document can
+        // declare a `querystring` parameter, and a case recorded before 3.2
+        // carries none.
+        if (array_key_exists('querystring', $case)) {
+            $queryString = $case['querystring'];
+            if (!is_array($queryString) || !is_string($queryString['name'] ?? null) || !is_string($queryString['mediaType'] ?? null) || !in_array($queryString['encoding'] ?? null, ['form', 'json', 'raw'], strict: true) || !array_key_exists('value', $queryString)) {
+                throw new InvalidCase('Case "querystring" must carry string "name" and "mediaType" members, an "encoding" of "form", "json" or "raw", and a "value"');
+            }
+        }
         $misuse = $case['misuse'] ?? null;
         if ($misuse !== null) {
             if (!is_array($misuse) || !is_string($misuse['kind'] ?? null) || !is_string($misuse['location'] ?? null) || !is_string($misuse['name'] ?? null)) {

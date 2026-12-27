@@ -713,7 +713,7 @@ final class ContractSuiteTest
 
     public function everyZooOperationIsSupported(): void
     {
-        foreach ([ZooContracts::suite(), ZooContracts::legacySuite()] as $suite) {
+        foreach ([ZooContracts::suite(), ZooContracts::legacySuite(), ZooContracts::modernSuite()] as $suite) {
             Assert::same(array_filter($suite->generationCoverage(), static fn(array $operation): bool => !$operation['supported']), []);
         }
     }
@@ -781,11 +781,15 @@ final class ContractSuiteTest
     // half-an-operation gates at 0.4% landed on 4 and 5 cases in two local
     // runs out of five, so they are 0.2% (3 cases) now: still red on a
     // branch reached zero times, no longer red on an unlucky seed.
-    #[Property(runs: 1400, generators: [ZooContracts::class, 'taggedCase'])]
+    // 0.25.0 brought 52 operations and 1550 runs, where 0.2% became 4 cases.
+    // Over 18 seeds each half-an-operation branch was drawn 14-15 times on
+    // average and 5 at the least, and one run in the suite drew 2, so those
+    // gates are 0.1% (2 cases).
+    #[Property(runs: 1550, generators: [ZooContracts::class, 'taggedCase'])]
     public function zooValidCasesPassTheBuiltInChecks(array $tagged): void
     {
         $key = $tagged['key'];
-        /** @var array{operationKey: string, path: array<string, string|list<string>|array<string, string>>, query: array<string, string|list<string>|array<string, string>>, headers: array<string, string|list<string>|array<string, string>>, cookies: array<string, string|list<string>|array<string, string>>, body: null|array{boundary?: string, encoding: 'form'|'json'|'multipart'|'raw', mediaType: string, parts?: list<array{name: string, value: string, encoding: 'text'|'base64', contentType: string, headers: array<string, string>}>, value?: mixed}, misuse: null} $case */
+        /** @var array{operationKey: string, path: array<string, string|list<string>|array<string, string>>, query: array<string, string|list<string>|array<string, string>>, headers: array<string, string|list<string>|array<string, string>>, cookies: array<string, string|list<string>|array<string, string>>, body: null|array{boundary?: string, encoding: 'form'|'json'|'multipart'|'raw', mediaType: string, parts?: list<array{name: string, value: string, encoding: 'text'|'base64', contentType: string, headers: array<string, string>}>, value?: mixed}, misuse: null, querystring?: array{name: string, mediaType: string, encoding: 'form'|'json'|'raw', value: mixed}} $case */
         $case = $tagged['case'];
         foreach (ZooContracts::VALID_OPERATIONS as $operation) {
             Classify::when(condition: $key === $operation, label: $operation);
@@ -813,17 +817,24 @@ final class ContractSuiteTest
         if ($key === 'dual.create') {
             $mediaType = $case['body']['mediaType'] ?? null;
             Assert::true($mediaType === 'application/json' || $mediaType === 'application/x-www-form-urlencoded');
-            Classify::cover(condition: $mediaType === 'application/json', label: 'dual body as json', minPercent: 0.2);
-            Classify::cover(condition: $mediaType === 'application/x-www-form-urlencoded', label: 'dual body as form', minPercent: 0.2);
+            Classify::cover(condition: $mediaType === 'application/json', label: 'dual body as json', minPercent: 0.1);
+            Classify::cover(condition: $mediaType === 'application/x-www-form-urlencoded', label: 'dual body as form', minPercent: 0.1);
         }
         if ($key === 'memos.create') {
             $encoding = $case['body']['encoding'] ?? null;
             Assert::true($encoding === 'json' || $encoding === 'raw');
-            Classify::cover(condition: $encoding === 'json', label: 'memo body as json', minPercent: 0.2);
-            Classify::cover(condition: $encoding === 'raw', label: 'memo body as text', minPercent: 0.2);
+            Classify::cover(condition: $encoding === 'json', label: 'memo body as json', minPercent: 0.1);
+            Classify::cover(condition: $encoding === 'raw', label: 'memo body as text', minPercent: 0.1);
         }
         if ($key === 'contacts.create') {
             Assert::same(preg_match('/^[A-Z]{2}-[0-9]{3}$/', (string) ($case['query']['sku'] ?? '')), 1);
+        }
+        if ($key === 'reports.get' || $key === 'lookups.get') {
+            Assert::true(isset($case['querystring']));
+        }
+        if ($key === 'filters.query') {
+            Classify::cover(condition: isset($case['querystring']), label: 'json querystring present', minPercent: 0.1);
+            Classify::cover(condition: !isset($case['querystring']), label: 'json querystring absent', minPercent: 0.1);
         }
         if ($key === 'enum.get') {
             Assert::same($case['path']['mode'], 'ok');
@@ -835,13 +846,13 @@ final class ContractSuiteTest
             foreach (is_array($value) && is_array($value['history'] ?? null) ? $value['history'] : [] as $entry) {
                 Assert::true(is_array($entry) && !array_key_exists('at', $entry));
             }
-            Classify::cover(condition: is_array($value) && array_key_exists('history', $value), label: 'history present', minPercent: 0.2);
+            Classify::cover(condition: is_array($value) && array_key_exists('history', $value), label: 'history present', minPercent: 0.1);
         }
         if ($key === 'search.get') {
             Assert::true(in_array($case['path']['scope'], ['all', 'mine'], strict: true));
             Assert::true($case['query']['limit'] !== 'null');
-            Classify::cover(condition: array_key_exists('cursor', $case['query']), label: 'nullable cursor present', minPercent: 0.2);
-            Classify::cover(condition: !array_key_exists('cursor', $case['query']), label: 'nullable cursor absent', minPercent: 0.2);
+            Classify::cover(condition: array_key_exists('cursor', $case['query']), label: 'nullable cursor present', minPercent: 0.1);
+            Classify::cover(condition: !array_key_exists('cursor', $case['query']), label: 'nullable cursor absent', minPercent: 0.1);
         }
     }
 

@@ -24,7 +24,7 @@ before it reaches a transport.
 
 - PHP 8.3 – 8.6
 - `ext-mbstring`
-- `rasuvaeff/openapi-contract` ^0.19 and `rasuvaeff/property-testing-core` ^1.0
+- `rasuvaeff/openapi-contract` ^0.20 and `rasuvaeff/property-testing-core` ^1.0
 - `psr/http-message`, `psr/http-factory` and `psr/http-server-handler`
   implementations — a PSR-17 factory materializes requests, and `ContractSuite`
   drives a PSR-15 handler in process
@@ -80,6 +80,28 @@ header no value of which can be generated fails closed. Required
 parameters and request bodies are always present; optional parameters and JSON
 bodies take both present and absent branches. It does not include security
 credentials and can therefore be persisted by the property corpus.
+
+### OpenAPI 3.2
+
+- **`in: querystring`** — the whole query string as one value. It is generated
+  like a request body of the media type its `content` declares: JSON, a form,
+  or text under any other media type (a string schema). The case then carries one
+  more key, `querystring: {name, mediaType, encoding: 'json'|'form'|'raw',
+  value}`; it is absent when the operation declares no such parameter or the
+  case leaves an optional one out. A value that is sent is never an empty
+  query, which the contract reads as a missing parameter.
+- **`style: cookie`** — name and value travel as they are. Plain strings are
+  generated from the characters a cookie value may hold, without `%` and `+`,
+  which PHP decodes in `$_COOKIE`. An enum member, a const or a pattern keeps
+  its own characters and is refused only for a `;`, a control character or a
+  space at either end.
+- **`QUERY`** counts as a safe method; a method under `additionalOperations`
+  does not and needs `allowUnsafeOperations()`.
+- **`dataValue`** of an Example Object is read like `value`.
+
+Query credentials cannot be combined with a `querystring` parameter: anything
+appended to it becomes a part of its value, so `materialize()` throws
+`UnsupportedGeneration`.
 
 A header value is generated the way the validator reads it: as sent, with
 the optional whitespace at either end stripped. Generated strings stay
@@ -185,7 +207,7 @@ $credentials = new Credentials(
 ```
 
 `NegativeRequestCaseArbitrary` provides constructive negative categories. The
-`forOperation()` arbitrary removes one required query, header, cookie, or
+`forOperation()` arbitrary removes one required query, header, cookie, querystring, or
 body component and records `misuse.kind = 'missing-required'`. A path
 parameter is never the target: omitting it leaves the template literal in
 the request target, which a `string` schema accepts, so its absence is not
@@ -194,6 +216,9 @@ only category that needs a required component: every value category below
 writes its invalid value into the case, so an optional parameter the valid
 case leaves out is present in the negative one and is judged by its schema
 exactly like a required one; parameters are considered in declaration order.
+In a `querystring` parameter the value categories break one top-level member of
+a form or a JSON object (`misuse.name` is the member), or the whole value when
+it is a JSON scalar, a JSON list or text (`misuse.name` is the parameter).
 The `typeMismatchForOperation()` arbitrary replaces one scalar
 `integer`/`number`/`boolean`/`null` parameter with a deliberately invalid wire
 value and records `misuse.kind = 'type'`. `enumMismatchForOperation()` similarly
@@ -389,7 +414,7 @@ key throws `UnknownOperation`, and the message lists the keys the document
 has.
 
 The default selection is empty. `operations()` adds explicit operation keys,
-`allSafeOperations()` is the opt-in for every GET/HEAD operation, and
+`allSafeOperations()` is the opt-in for every GET/HEAD/QUERY operation, and
 `exclude()` removes keys. An operation with an unsafe HTTP method must be
 listed explicitly **and** enabled with `allowUnsafeOperations()`; a selection
 naming an unsafe operation without that gate throws `SuiteConfigurationError`
@@ -457,14 +482,14 @@ throws `UnsupportedGeneration`.
 `exampleCases()` derives named valid cases from the document's own
 `example`/`examples` declarations (`DocumentExamples`): every parameter and
 the request body contribute their named examples (`examples` map of Example
-Objects with a `value`) and one unnamed example (`example`, then the Schema
+Objects with a `value`, or a `dataValue` in OAS 3.2) and one unnamed example (`example`, then the Schema
 Object's `example`, then the first entry of its `examples` list). One case is
 produced per distinct example name across all parts, plus a case named
 `example` when any part declares an unnamed one; a part without an example
 under a given name falls back to its unnamed example, then to a deterministic
 base case drawn with a fixed seed. The result is identical under every
 `PROPERTY_SEED`, JSON-compatible, and free of credentials. Example Objects with
-only `externalValue` and multipart bodies contribute nothing; an example that
+only `externalValue` or `serializedValue` and multipart bodies contribute nothing; an example that
 cannot be represented as a wire value (a nested object in a parameter) throws
 `UnsupportedGeneration`. The cases are not validated here — an example that
 violates its own schema fails `checkValid()` before transport like any other
@@ -476,7 +501,9 @@ never applied there, so provider secrets cannot leak by construction;
 cookies, and dot-separated JSON body paths, on top of a default header set
 (`Authorization`, `Proxy-Authorization`, `Cookie`, `Set-Cookie`), matched
 against the case's own headers. Cookie parameters are named one by one in
-the policy, so the rest of the rendered `Cookie` line stays readable. Body previews are byte-bounded and never cut a UTF-8 sequence
+the policy, so the rest of the rendered `Cookie` line stays readable. For a
+`querystring` parameter `queryParameters` takes the parameter's own name, which
+hides the whole value, or the names of its top-level members. Body previews are byte-bounded and never cut a UTF-8 sequence
 in half.
 
 `redaction()` configures the policy once for the suite: it is what

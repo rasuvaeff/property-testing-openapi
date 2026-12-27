@@ -15,6 +15,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Presence;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Probe;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RawBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
@@ -27,9 +28,12 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
  * (an optional parameter's "null" is its absent branch), and a path
  * parameter never carries an empty string or a `/`/`\` that would leave its
  * template segment after percent-decoding. Request bodies are generated
- * from the request direction of their schema, without `readOnly` members.
+ * from the request direction of their schema, without `readOnly` members, and
+ * so is the `querystring` parameter of OAS 3.2, which is a query string with a
+ * media type of its own.
  *
  * @psalm-import-type CaseData from ContractSuite
+ * @psalm-import-type QueryStringData from ContractSuite
  *
  * @api
  */
@@ -48,10 +52,13 @@ final readonly class RequestCaseArbitrary
 
     private MultipartBodies $multiparts;
 
+    private QueryStrings $queryStrings;
+
     public function __construct()
     {
         $this->forms = new FormBodies();
         $this->multiparts = new MultipartBodies();
+        $this->queryStrings = new QueryStrings();
         $this->schemas = new SchemaArbitraryCompiler();
         $this->bodySchemas = new SchemaArbitraryCompiler(direction: SchemaDirection::Request);
         $this->parameterSchemas = new ParameterSchemas();
@@ -61,21 +68,36 @@ final readonly class RequestCaseArbitrary
     /** @return ArbitraryInterface<CaseData> */
     public function forOperation(Operation $operation): ArbitraryInterface
     {
-        $arbitrary = Gen::map(Gen::record([
+        $shape = [
             'path' => $this->location($operation, 'path'),
             'query' => $this->location($operation, 'query'),
             'headers' => $this->location($operation, 'header'),
             'cookies' => $this->location($operation, 'cookie'),
             'body' => $this->body($operation),
-        ]), static fn(array $parts): array => [
-            'operationKey' => $operation->key,
-            'path' => $parts['path'],
-            'query' => $parts['query'],
-            'headers' => $parts['headers'],
-            'cookies' => $parts['cookies'],
-            'body' => $parts['body'],
-            'misuse' => null,
-        ]);
+        ];
+        $queryString = $this->queryStrings->present($operation);
+        if ($queryString instanceof ArbitraryInterface) {
+            // Drawn only where it is declared: the record of every other
+            // operation, and so each of its draws, stays what it was.
+            $shape['querystring'] = QueryStrings::declaredBy($operation)['required'] ?? false
+                ? Presence::included($queryString)
+                : Presence::optional($queryString);
+        }
+        $arbitrary = Gen::map(Gen::record($shape), static function (array $parts) use ($operation): array {
+            /** @var array{included: bool, value?: QueryStringData} $choice */
+            $choice = $parts['querystring'] ?? ['included' => false];
+
+            return [
+                'operationKey' => $operation->key,
+                'path' => $parts['path'],
+                'query' => $parts['query'],
+                'headers' => $parts['headers'],
+                'cookies' => $parts['cookies'],
+                'body' => $parts['body'],
+                'misuse' => null,
+                ...isset($choice['value']) ? ['querystring' => $choice['value']] : [],
+            ];
+        });
 
         /** @var ArbitraryInterface<CaseData> $arbitrary */
         return $arbitrary;
@@ -111,17 +133,23 @@ final readonly class RequestCaseArbitrary
                 // an object, on its separating comma.
                 $delimited = $separator === ', ';
                 $compiled = Gen::filter($compiled, fn(mixed $value): bool => $this->parameterSchemas->isHeaderSafe($value, $delimited));
+            } elseif (ParameterSchemas::isRawCookie($location, $parameter['style'])) {
+                $compiled = Gen::filter($compiled, ParameterSchemas::isCookieSafe(...));
             } elseif ($separator !== null) {
                 // The rewrite and the narrowed alphabet construct values
                 // without those characters; this only guards what neither can
                 // see, a `pattern`, whose alphabet is the pattern's own.
                 $compiled = Gen::filter($compiled, fn(mixed $value): bool => $this->parameterSchemas->isSeparatorSafe($value, $separator));
             }
-            if (($location === 'path' || $location === 'header') && $this->mentionsPattern($schema) && !Probe::yields($compiled)) {
+            if (($location === 'path' || $location === 'header' || ParameterSchemas::isRawCookie($location, $parameter['style'])) && $this->mentionsPattern($schema) && !Probe::yields($compiled)) {
                 // The rewrite cannot see inside a pattern; the filter above
                 // can, and a pattern none of whose strings survives the wire
                 // is refused here, by name, instead of exhausting mid-run.
-                throw UnsupportedGeneration::forSchema(sprintf('no value the pattern admits can be carried by a %s', $location === 'path' ? 'template segment' : 'field value'))
+                throw UnsupportedGeneration::forSchema(sprintf('no value the pattern admits can be carried by a %s', match ($location) {
+                    'path' => 'template segment',
+                    'cookie' => 'cookie',
+                    default => 'field value',
+                }))
                     ->inOperation($operation->key, sprintf('%s parameter "%s"', $location, $parameter['name']));
             }
             $value = Gen::map(
@@ -286,7 +314,7 @@ final readonly class RequestCaseArbitrary
         // the contract reads as no body at all: a required one is generated
         // with at least one member (#185). An empty JSON object is a value.
         if ($required && !MediaType::isJson($mediaType)) {
-            $schema = $this->nonEmptyBody($schema);
+            $schema = SchemaShape::nonEmptyPayload($schema);
         }
         if (MediaType::isJson($mediaType)) {
             /** @var ArbitraryInterface<mixed> $json */
@@ -306,35 +334,6 @@ final readonly class RequestCaseArbitrary
         }
 
         return null;
-    }
-
-    /**
-     * At least one member, met by the declared properties where there are
-     * any: the floor alone would let the compiler add undeclared members to
-     * every draw, which a form body reads back as untyped text.
-     *
-     * @param array<string, mixed> $schema
-     * @return array<string, mixed>
-     */
-    private function nonEmptyBody(array $schema): array
-    {
-        // A required body is never `null` either: an OAS 3.0 `nullable` or
-        // a 3.1 `null` member would draw no payload at all.
-        unset($schema['nullable']);
-        if (isset($schema['type']) && is_array($schema['type'])) {
-            /** @var array<array-key, mixed> $types */
-            $types = $schema['type'];
-            $schema['type'] = array_values(array_filter($types, static fn(mixed $type): bool => $type !== 'null'));
-        }
-        if (isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > 0) {
-            return $schema;
-        }
-        $nonEmpty = SchemaShape::nonEmpty($schema);
-        if (is_array($schema['properties'] ?? null) && $schema['properties'] !== []) {
-            $nonEmpty['additionalProperties'] = false;
-        }
-
-        return $nonEmpty;
     }
 
     /**

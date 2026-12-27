@@ -14,7 +14,9 @@ final readonly class RedactionPolicy
 {
     /**
      * @param list<non-empty-string> $headers header names, case-insensitive
-     * @param list<non-empty-string> $queryParameters declared query parameter names
+     * @param list<non-empty-string> $queryParameters declared query parameter names;
+     *        for a `querystring` parameter, its own name (the whole value) or
+     *        the names of its top-level members
      * @param list<non-empty-string> $cookies declared cookie parameter names
      * @param list<non-empty-string> $bodyPaths dot-separated JSON object paths
      */

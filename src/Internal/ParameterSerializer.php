@@ -21,8 +21,11 @@ final readonly class ParameterSerializer
      *        the wire that no client sends. OpenAPI gives a header only the
      *        `simple` style, and anything else asking to skip the encoding is
      *        a document this generator will not guess at.
+     * @param '&'|'; ' $pairSeparator what joins the pairs of an exploded
+     *        `form` value: `&` in a query string, `; ` in a cookie string,
+     *        where `&` is an ordinary character of a value
      */
-    public function serialize(string $name, string|array $value, string $style, bool $explode, bool $allowReserved = false, bool $percentEncoded = true): string
+    public function serialize(string $name, string|array $value, string $style, bool $explode, bool $allowReserved = false, bool $percentEncoded = true, string $pairSeparator = '&'): string
     {
         if (!$percentEncoded && $style !== 'simple') {
             throw new UnsupportedGeneration(sprintf('Only the simple style is emitted verbatim, not "%s"', $style));
@@ -32,7 +35,8 @@ final readonly class ParameterSerializer
             'simple' => $this->simple($value, $explode, ',', $allowReserved, keepEncoded: ',', percentEncoded: $percentEncoded),
             'label' => '.' . $this->simple($value, $explode, $explode ? '.' : ',', $allowReserved, encodeDots: true, keepEncoded: ','),
             'matrix' => $this->matrix($name, $value, $explode, $allowReserved),
-            'form' => $this->form($name, $value, $explode, $allowReserved),
+            'form' => $this->form($name, $value, $explode, $allowReserved, $pairSeparator),
+            'cookie' => $this->cookie($name, $value, $explode),
             'spaceDelimited' => $this->delimited($name, $value, ' ', '%20', $allowReserved),
             'pipeDelimited' => $this->delimited($name, $value, '|', '|', $allowReserved),
             'deepObject' => $this->deepObject($name, $value, $allowReserved),
@@ -144,7 +148,7 @@ final readonly class ParameterSerializer
     }
 
     /** @param string|list<string>|array<string, string> $value */
-    private function form(string $name, string|array $value, bool $explode, bool $allowReserved): string
+    private function form(string $name, string|array $value, bool $explode, bool $allowReserved, string $pairSeparator): string
     {
         if (is_string($value)) {
             return $this->pair($name, $value, $allowReserved);
@@ -159,7 +163,7 @@ final readonly class ParameterSerializer
                 return $this->pair($name, implode(',', array_map(fn(string $item): string => $this->encode($item, $allowReserved, keepEncoded: ','), $values)), $allowReserved, valueIsEncoded: true);
             }
 
-            return implode('&', array_map(fn(string $item): string => $this->pair($name, $item, $allowReserved), $values));
+            return implode($pairSeparator, array_map(fn(string $item): string => $this->pair($name, $item, $allowReserved), $values));
         }
         if (!$explode) {
             return $this->pair($name, $this->simple($this->object($value), explode: false, pairSeparator: ',', allowReserved: $allowReserved, keepEncoded: ','), $allowReserved, valueIsEncoded: true);
@@ -170,7 +174,48 @@ final readonly class ParameterSerializer
             $parts[] = $this->pair((string) $key, $item, $allowReserved);
         }
 
-        return implode('&', $parts);
+        return implode($pairSeparator, $parts);
+    }
+
+    /**
+     * `style: cookie` (OAS 3.2): the pairs of a cookie string with the name
+     * and the value as they are. Nothing escapes a `;` or a control character
+     * there, and whitespace at either end is stripped by the reader, so such
+     * a value is refused rather than sent as another one.
+     *
+     * @param string|list<string>|array<string, string> $value
+     */
+    private function cookie(string $name, string|array $value, bool $explode): string
+    {
+        if (is_string($value)) {
+            return $this->rawCookiePair($name, $value);
+        }
+        if (!$explode) {
+            throw new UnsupportedGeneration('The cookie style joins a list or an object only when exploded');
+        }
+
+        $parts = [];
+        if (array_is_list($value)) {
+            foreach ($this->list($value) as $item) {
+                $parts[] = $this->rawCookiePair($name, $item);
+            }
+
+            return implode('; ', $parts);
+        }
+        foreach ($this->object($value) as $key => $item) {
+            $parts[] = $this->rawCookiePair((string) $key, $item);
+        }
+
+        return implode('; ', $parts);
+    }
+
+    private function rawCookiePair(string $name, string $value): string
+    {
+        if ($name === '' || str_contains($name, '=') || !ParameterSchemas::isCookieSafe($name) || !ParameterSchemas::isCookieSafe($value)) {
+            throw new InvalidCase(sprintf('Cookie "%s" carries a name or a value the cookie style cannot send as it is', $name));
+        }
+
+        return $name . '=' . $value;
     }
 
     /**

@@ -5,7 +5,9 @@ declare(strict_types=1);
 namespace Rasuvaeff\PropertyTesting\OpenApi;
 
 use Rasuvaeff\OpenApiContract\Operation;
+use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
 use Rasuvaeff\PropertyTesting\Random;
@@ -27,7 +29,8 @@ use Rasuvaeff\PropertyTesting\Random;
  * The cases are not validated here: an example that violates its own schema
  * surfaces through the same pre-transport validation as a generated case, as
  * a diagnosable document defect rather than a silently skipped example.
- * Example Objects with only `externalValue`, and multipart bodies, contribute
+ * An Example Object of an OAS 3.2 document may carry `dataValue` in place of
+ * `value`. Example Objects with only `externalValue` or `serializedValue`, and multipart bodies, contribute
  * nothing. A body example shared between directions loses its `readOnly`
  * members, as the request direction of its schema does. Credentials are
  * never part of an example case.
@@ -83,7 +86,7 @@ final readonly class DocumentExamples
     }
 
     /**
-     * @return list<array{location: 'path'|'query'|'headers'|'cookies'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}>
+     * @return list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'raw', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}>
      */
     private function parts(Operation $operation): array
     {
@@ -93,8 +96,12 @@ final readonly class DocumentExamples
             $parts[] = $body;
         }
         foreach ($operation->parameters as $parameter) {
-            $unnamed = $this->unnamed($parameter, $parameter['schema']);
-            $named = $this->named($parameter['examples'] ?? null, sprintf('parameter "%s"', $parameter['name']));
+            $isQueryString = $parameter['in'] === 'querystring';
+            // A querystring parameter may keep its examples in either place:
+            // beside its `content`, or on the Media Type Object inside it.
+            $owner = $isQueryString ? array_merge($parameter, array_intersect_key(QueryStrings::definition($parameter), ['example' => true, 'examples' => true])) : $parameter;
+            $unnamed = $this->unnamed($owner, $parameter['schema']);
+            $named = $this->named($owner['examples'] ?? null, sprintf('parameter "%s"', $parameter['name']), $operation->dialect);
             if ($unnamed === null && $named === []) {
                 continue;
             }
@@ -104,11 +111,12 @@ final readonly class DocumentExamples
                     'query' => 'query',
                     'header' => 'headers',
                     'cookie' => 'cookies',
+                    'querystring' => 'querystring',
                 },
                 'name' => $parameter['name'],
                 'schema' => $parameter['schema'],
-                'mediaType' => '',
-                'encoding' => 'json',
+                'mediaType' => $isQueryString ? QueryStrings::mediaType($parameter) : '',
+                'encoding' => $isQueryString ? QueryStrings::encodingOf(QueryStrings::mediaType($parameter)) : 'json',
                 'unnamed' => $unnamed,
                 'named' => $named,
             ];
@@ -142,7 +150,7 @@ final readonly class DocumentExamples
                 continue;
             }
             $unnamed = $this->unnamed($definition, $schema);
-            $named = $this->named($definition['examples'] ?? null, sprintf('request body "%s"', $mediaType));
+            $named = $this->named($definition['examples'] ?? null, sprintf('request body "%s"', $mediaType), $operation->dialect);
             if ($unnamed === null && $named === []) {
                 continue;
             }
@@ -182,7 +190,7 @@ final readonly class DocumentExamples
     }
 
     /** @return array<string, array{value: mixed}> */
-    private function named(mixed $examples, string $owner): array
+    private function named(mixed $examples, string $owner, SchemaDialect $dialect): array
     {
         if ($examples === null) {
             return [];
@@ -195,10 +203,11 @@ final readonly class DocumentExamples
             if (!is_array($example)) {
                 throw new UnsupportedGeneration(sprintf('Example "%s" of %s must be an Example Object', (string) $name, $owner));
             }
-            if (!array_key_exists('value', $example)) {
-                continue;
+            if (array_key_exists('value', $example)) {
+                $result[(string) $name] = ['value' => $example['value']];
+            } elseif ($dialect === SchemaDialect::OpenApi32 && array_key_exists('dataValue', $example)) {
+                $result[(string) $name] = ['value' => $example['dataValue']];
             }
-            $result[(string) $name] = ['value' => $example['value']];
         }
 
         return $result;
@@ -206,7 +215,7 @@ final readonly class DocumentExamples
 
     /**
      * @param CaseData $base
-     * @param list<array{location: 'path'|'query'|'headers'|'cookies'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}> $parts
+     * @param list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'raw', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}> $parts
      * @return CaseData
      */
     private function apply(array $base, array $parts, ?string $name): array
@@ -219,6 +228,14 @@ final readonly class DocumentExamples
             }
             if ($part['location'] === 'body') {
                 $case['body'] = ['mediaType' => $part['mediaType'], 'encoding' => $part['encoding'], 'value' => $this->requestSchemas->value($example['value'], $part['schema'])];
+
+                continue;
+            }
+            if ($part['location'] === 'querystring') {
+                if ($part['encoding'] === 'raw' && !is_string($example['value'])) {
+                    throw new UnsupportedGeneration(sprintf('Example of parameter "%s" must be a string for media type "%s"', $part['name'], $part['mediaType']));
+                }
+                $case['querystring'] = ['name' => $part['name'], 'mediaType' => $part['mediaType'], 'encoding' => $part['encoding'], 'value' => $this->requestSchemas->value($example['value'], $part['schema'])];
 
                 continue;
             }

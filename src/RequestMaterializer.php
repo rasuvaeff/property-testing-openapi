@@ -13,6 +13,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\JsonBodyEncoder;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSerializer;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
 
@@ -31,6 +32,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
  * @psalm-import-type CompiledMediaType from Operation
  * @psalm-import-type CaseData from ContractSuite
  * @psalm-import-type PartData from ContractSuite
+ * @psalm-import-type QueryStringData from ContractSuite
  * @psalm-import-type MisuseData from ContractSuite
  */
 final readonly class RequestMaterializer
@@ -72,7 +74,16 @@ final readonly class RequestMaterializer
         $query = [];
         $headers = [];
         $cookies = [];
+        if (isset($case['querystring'])) {
+            $wire = $this->queryString($operation, $case['querystring']);
+            if ($wire !== '') {
+                $query[] = $wire;
+            }
+        }
         foreach ($operation->parameters as $parameter) {
+            if ($parameter['in'] === 'querystring') {
+                continue;
+            }
             $values = match ($parameter['in']) {
                 'path' => $case['path'],
                 'query' => $case['query'],
@@ -96,6 +107,7 @@ final readonly class RequestMaterializer
                 // one here would put a value on the wire that no client sends
                 // and that the server reads as a different string.
                 percentEncoded: $parameter['in'] !== 'header',
+                pairSeparator: $parameter['in'] === 'cookie' ? '; ' : '&',
             );
             match ($parameter['in']) {
                 'path' => $path = str_replace('{' . $parameter['name'] . '}', $wire, $path),
@@ -160,6 +172,9 @@ final readonly class RequestMaterializer
      * other than the one the case recorded — and where the object is
      * constrained, the case this package called valid is reported invalid.
      *
+     * A `querystring` parameter leaves no room at all: whatever is appended to
+     * it becomes a part of its one value.
+     *
      * OpenAPI itself leaves that ambiguity to the style, so there is nothing to
      * resolve here and the honest answer is to say so rather than send a
      * request that means something else.
@@ -168,6 +183,14 @@ final readonly class RequestMaterializer
     {
         if ($credentials->query === []) {
             return;
+        }
+        $queryString = QueryStrings::declaredBy($operation);
+        if ($queryString !== null) {
+            throw new UnsupportedGeneration(sprintf(
+                'Query credentials (%s) cannot be sent beside the querystring parameter "%s", which is the whole query string',
+                implode(', ', array_keys($credentials->query)),
+                $queryString['name'],
+            ));
         }
         foreach ($operation->parameters as $parameter) {
             if ($parameter['in'] !== 'query' || !$parameter['explode'] || $parameter['style'] !== 'form') {
@@ -186,6 +209,43 @@ final readonly class RequestMaterializer
                 $parameter['name'],
             ));
         }
+    }
+
+    /**
+     * The whole query string, written as its media type spells it. JSON and
+     * text are percent-encoded in full: neither has a character of its own
+     * that a URI could carry in its place. A form is already in the form a
+     * query takes.
+     *
+     * @param QueryStringData $data
+     */
+    private function queryString(Operation $operation, array $data): string
+    {
+        $parameter = QueryStrings::declaredBy($operation);
+        if ($parameter === null || $parameter['name'] !== $data['name']) {
+            throw new InvalidCase(sprintf('Operation "%s" declares no querystring parameter "%s"', $operation->key, $data['name']));
+        }
+        if (QueryStrings::mediaType($parameter) !== $data['mediaType']) {
+            throw new InvalidCase(sprintf('Querystring media type "%s" is not declared', $data['mediaType']));
+        }
+        if ($data['encoding'] === 'raw') {
+            if (!is_string($data['value'])) {
+                throw new InvalidCase('Raw querystring value must be a string');
+            }
+
+            return rawurlencode($data['value']);
+        }
+        if ($data['encoding'] === 'form') {
+            if (!is_array($data['value']) || ($data['value'] !== [] && array_is_list($data['value']))) {
+                throw new InvalidCase('Form querystring value must be an object');
+            }
+            /** @var array<array-key, mixed> $encoding the contract has checked the shape */
+            $encoding = QueryStrings::definition($parameter)['encoding'] ?? [];
+
+            return $this->formBody($data['value'], $parameter['schema'], $encoding);
+        }
+
+        return rawurlencode($this->json->encode($data['value'], $parameter['schema']));
     }
 
     private function requestTarget(Operation $operation, string $path): string
@@ -291,7 +351,7 @@ final readonly class RequestMaterializer
             if (!is_array($value) || !array_is_list($value)) {
                 throw new InvalidCase('Form array value must be a list');
             }
-            $items = CaseMaps::schemaObject($schema['items'] ?? null, 'Form array items must be a schema object');
+            $items = CaseMaps::schemaObject($schema['items'] ?? [], 'Form array items must be a schema object');
 
             return array_map($this->scalarValue(...), $value);
         }

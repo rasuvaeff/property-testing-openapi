@@ -11,10 +11,12 @@ use Rasuvaeff\PropertyTesting\OpenApi\Credentials;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSerializer;
 use Rasuvaeff\PropertyTesting\OpenApi\InvalidCase;
+use Rasuvaeff\PropertyTesting\OpenApi\RequestCaseArbitrary;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestMaterializer;
 use Rasuvaeff\PropertyTesting\OpenApi\Tests\Support\ServerContracts;
 use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 use Rasuvaeff\PropertyTesting\Property;
+use Rasuvaeff\PropertyTesting\Random;
 use Testo\Assert;
 use Testo\Codecov\Covers;
 use Testo\Data\DataProvider;
@@ -821,6 +823,29 @@ final class RequestMaterializerTest
     }
 
     /** @param array<array-key, mixed> $requestBody */
+    /** An `enum` of lists needs no `items` beside it. */
+    public function aFormArrayWithoutItemsIsWritten(): void
+    {
+        $contract = Contract::fromArray(['openapi' => '3.1.0', 'paths' => ['/f' => ['post' => [
+            'operationId' => 'f.post',
+            'requestBody' => ['required' => true, 'content' => ['application/x-www-form-urlencoded' => ['schema' => [
+                'type' => 'object',
+                'required' => ['tags'],
+                'properties' => ['tags' => ['type' => 'array', 'enum' => [['a', 'b']]]],
+            ]]]],
+            'responses' => ['204' => []],
+        ]]]]);
+        $operation = $contract->operation('f.post');
+        $arbitrary = (new RequestCaseArbitrary())->forOperation($operation);
+
+        for ($seed = 1; $seed <= 30; ++$seed) {
+            $request = $this->materializer()->materialize($operation, $arbitrary->generate(new Random($seed))->value);
+
+            Assert::string((string) $request->getBody())->contains('tags=');
+            Assert::same($contract->validateRequest($request)->violations, []);
+        }
+    }
+
     private function bodyOperation(array $requestBody): Operation
     {
         return new Operation(

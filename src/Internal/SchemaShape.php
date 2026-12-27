@@ -63,6 +63,35 @@ final readonly class SchemaShape
     }
 
     /**
+     * At least one member, met by the declared properties where there are
+     * any: the floor alone would let the compiler add undeclared members to
+     * every draw, which a form body reads back as untyped text.
+     *
+     * @param Schema $schema
+     * @return Schema
+     */
+    public static function nonEmptyPayload(array $schema): array
+    {
+        // A required body is never `null` either: an OAS 3.0 `nullable` or
+        // a 3.1 `null` member would draw no payload at all.
+        unset($schema['nullable']);
+        if (isset($schema['type']) && is_array($schema['type'])) {
+            /** @var array<array-key, mixed> $types */
+            $types = $schema['type'];
+            $schema['type'] = array_values(array_filter($types, static fn(mixed $type): bool => $type !== 'null'));
+        }
+        if (isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > 0) {
+            return $schema;
+        }
+        $nonEmpty = self::nonEmpty($schema);
+        if (is_array($schema['properties'] ?? null) && $schema['properties'] !== []) {
+            $nonEmpty['additionalProperties'] = false;
+        }
+
+        return $nonEmpty;
+    }
+
+    /**
      * OAS 3.1 spells a type as a union, so membership decides and not
      * identity. Reading only the scalar form made a free-form
      * `type: ['object', 'null']` look like neither an object nor an array: the

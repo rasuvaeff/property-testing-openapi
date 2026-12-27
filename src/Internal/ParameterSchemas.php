@@ -23,6 +23,14 @@ use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
  */
 final readonly class ParameterSchemas
 {
+    /**
+     * What a plain string under `style: cookie` is generated without: the
+     * printable characters RFC 6265 leaves out of a `cookie-octet`, and the
+     * two a SAPI decodes in `$_COOKIE` although the style says the value
+     * travels as it is.
+     */
+    private const string RAW_COOKIE_EXCLUDED = ' ",;\\%+';
+
     private const array SLASH_FORMATS = ['uri', 'uri-reference', 'url'];
 
     /**
@@ -47,6 +55,10 @@ final readonly class ParameterSchemas
     {
         if ($location === 'header') {
             return $this->rewrite($schema, path: false, separator: null, header: SchemaShape::isArray($schema) || SchemaShape::isObject($schema) ? 'delimited' : 'scalar');
+        }
+
+        if (self::isRawCookie($location, $style)) {
+            return $this->rewrite($schema, path: false, separator: null, header: 'cookie');
         }
 
         return $this->rewrite($schema, $location === 'path', self::separatorOf($location, $style, $schema));
@@ -79,7 +91,44 @@ final readonly class ParameterSchemas
             return SchemaShape::isArray($schema) || SchemaShape::isObject($schema) ? ', ' : ' ';
         }
 
+        if (self::isRawCookie($location, $style)) {
+            return self::RAW_COOKIE_EXCLUDED;
+        }
+
         return $location === 'query' ? (self::STYLE_SEPARATORS[$style] ?? null) : null;
+    }
+
+    /** `style: cookie` (OAS 3.2) sends the value with nothing escaped. */
+    public static function isRawCookie(string $location, string $style): bool
+    {
+        return $location === 'cookie' && $style === 'cookie';
+    }
+
+    /**
+     * Whether every string of a value is read back as sent from a cookie
+     * whose style escapes nothing: no `;`, no control character, no
+     * whitespace at either end. Wider than the generated alphabet for the
+     * reason {@see isHeaderSafe()} is: a `pattern`, a `format`, an enum
+     * member or a const brings an alphabet of its own.
+     */
+    public static function isCookieSafe(mixed $value): bool
+    {
+        if (is_string($value)) {
+            return $value === '' || preg_match('/\A[\x21-\x3a\x3c-\x7e\x80-\xff](?:[\x20-\x3a\x3c-\x7e\x80-\xff]*[\x21-\x3a\x3c-\x7e\x80-\xff])?\z/', $value) === 1;
+        }
+        if (!is_array($value)) {
+            return true;
+        }
+        foreach (array_keys($value) as $key) {
+            if (is_string($key) && (str_contains($key, '=') || !self::isCookieSafe($key))) {
+                return false;
+            }
+            if (!self::isCookieSafe($value[$key])) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
@@ -178,8 +227,9 @@ final readonly class ParameterSchemas
 
     /**
      * @param array<string, mixed> $schema
-     * @param null|'scalar'|'delimited' $header the header shape the value is
-     *        judged by, `null` off the header wire
+     * @param null|'scalar'|'delimited'|'cookie' $header the header shape the
+     *        value is judged by, `null` off the header wire; `cookie` is a
+     *        cookie whose style escapes nothing
      * @return array<string, mixed>
      */
     private function rewrite(array $schema, bool $path, ?string $separator, ?string $header = null): array
@@ -205,7 +255,7 @@ final readonly class ParameterSchemas
             $schema = $this->delimitedItem($schema, $separator);
         }
         if ($header !== null) {
-            $schema = $this->headerMember($schema, $header === 'delimited');
+            $schema = $this->headerMember($schema, $header);
         }
         foreach (['items', 'additionalProperties', 'not'] as $keyword) {
             /** @var array<array-key, mixed>|null $raw */
@@ -354,19 +404,24 @@ final readonly class ParameterSchemas
      * list or an object — a comma (#123, #129).
      *
      * @param array<string, mixed> $schema
+     * @param 'scalar'|'delimited'|'cookie' $shape
      * @return array<string, mixed>
      */
-    private function headerMember(array $schema, bool $delimited): array
+    private function headerMember(array $schema, string $shape): array
     {
-        if (array_key_exists('const', $schema) && !$this->isHeaderSafe($schema['const'], $delimited)) {
-            throw UnsupportedGeneration::forSchema('a header const cannot be carried by a field value as sent');
+        $label = $shape === 'cookie' ? 'cookie' : 'header';
+        $isSafe = fn(mixed $value): bool => $shape === 'cookie'
+            ? self::isCookieSafe($value)
+            : $this->isHeaderSafe($value, $shape === 'delimited');
+        if (array_key_exists('const', $schema) && !$isSafe($schema['const'])) {
+            throw UnsupportedGeneration::forSchema('a ' . $label . ' const cannot be carried by a field value as sent');
         }
         if (is_array($schema['enum'] ?? null)) {
             /** @var array<array-key, mixed> $enum */
             $enum = $schema['enum'];
-            $safe = array_values(array_filter($enum, fn(mixed $member): bool => $this->isHeaderSafe($member, $delimited)));
+            $safe = array_values(array_filter($enum, $isSafe));
             if ($safe === []) {
-                throw UnsupportedGeneration::forSchema('no header enum member can be carried by a field value as sent');
+                throw UnsupportedGeneration::forSchema('no ' . $label . ' enum member can be carried by a field value as sent');
             }
             $schema['enum'] = $safe;
         }
