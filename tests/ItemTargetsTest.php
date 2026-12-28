@@ -19,12 +19,12 @@ final class ItemTargetsTest
     public function findsTheFirstSequenceTheContractReads(): void
     {
         $lines = ['itemSchema' => ['type' => 'integer']];
-        $content = ['text/plain' => ['schema' => ['type' => 'string']], 'application/ndjson' => [], 'application/jsonl' => $lines, 'application/json-seq' => $lines];
+        $content = ['text/plain' => ['schema' => ['type' => 'string']], 'application/ndjson' => [], 'text/event-stream' => $lines, 'application/jsonl' => $lines, 'application/json-seq' => $lines];
         $targets = new ItemTargets();
 
-        Assert::same($targets->sequence($content, SchemaDialect::OpenApi32), ['mediaType' => 'application/jsonl', 'definition' => $lines]);
-        Assert::null($targets->sequence($content, SchemaDialect::OpenApi31));
-        Assert::null($targets->sequence(null, SchemaDialect::OpenApi32));
+        Assert::same($targets->sequence($content, SchemaDialect::OpenApi32, SchemaDirection::Request), ['mediaType' => 'application/jsonl', 'definition' => $lines]);
+        Assert::null($targets->sequence($content, SchemaDialect::OpenApi31, SchemaDirection::Request));
+        Assert::null($targets->sequence(null, SchemaDialect::OpenApi32, SchemaDirection::Request));
     }
 
     /**

@@ -224,7 +224,7 @@ final readonly class BodyTargets
             return null;
         }
 
-        return $this->items->sequence($operation->requestBody['content'] ?? null, $operation->dialect);
+        return $this->items->sequence($operation->requestBody['content'] ?? null, $operation->dialect, SchemaDirection::Request);
     }
 
     /** @return array{mediaType: non-empty-string, schema: array<string, mixed>}|null */

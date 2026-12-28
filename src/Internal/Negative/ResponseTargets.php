@@ -159,7 +159,7 @@ final readonly class ResponseTargets
             }
         }
 
-        return $this->items->sequence($content, $operation->dialect);
+        return $this->items->sequence($content, $operation->dialect, SchemaDirection::Response);
     }
 
     /** @return non-empty-string the media type a malformed JSON payload is sent under */

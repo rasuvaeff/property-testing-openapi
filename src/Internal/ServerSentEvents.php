@@ -57,10 +57,32 @@ final readonly class ServerSentEvents
             }
             $properties['data'] = [];
         }
+        if ($additional !== false) {
+            // The compiler draws a required member from its declaration, and
+            // the wire already says what an undeclared field is.
+            foreach (array_keys(self::FIELDS) as $field) {
+                if (!array_key_exists($field, $properties) && self::requires($schema, $field)) {
+                    $properties[$field] = [];
+                }
+            }
+        }
         $schema['properties'] = $properties;
         $schema['required'] = array_values(array_unique([...CaseMaps::arrayOf($schema['required'] ?? null), 'data'], SORT_REGULAR));
 
-        return self::distributed(self::narrowed($schema));
+        return self::distributed(self::lifted(self::narrowed($schema)));
+    }
+
+    /** @param Schema $schema */
+    private static function requires(array $schema, string $field): bool
+    {
+        /** @var mixed $member */
+        foreach ([$schema, ...array_values(CaseMaps::arrayOf($schema['allOf'] ?? null))] as $member) {
+            if (in_array($field, CaseMaps::arrayOf(CaseMaps::arrayOf($member)['required'] ?? null), strict: true)) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /** Whether the value is read back from the wire as it is. */
@@ -98,6 +120,35 @@ final readonly class ServerSentEvents
         }
 
         return $block . "\n";
+    }
+
+    /**
+     * The one union of an `allOf` member, moved beside the `allOf`, which
+     * means the same: a `$ref` with a union next to it arrives in this shape.
+     *
+     * @param Schema $schema
+     * @return Schema
+     */
+    private static function lifted(array $schema): array
+    {
+        if (isset($schema['oneOf']) || isset($schema['anyOf'])) {
+            return $schema;
+        }
+        $members = CaseMaps::arrayOf($schema['allOf'] ?? null);
+        foreach (array_keys($members) as $index) {
+            $member = CaseMaps::arrayOf($members[$index]);
+            foreach (['oneOf', 'anyOf'] as $keyword) {
+                if (isset($member[$keyword])) {
+                    $schema[$keyword] = CaseMaps::arrayOf($member[$keyword]);
+                    unset($member[$keyword]);
+                    $schema['allOf'] = array_replace($members, [$index => $member]);
+
+                    return $schema;
+                }
+            }
+        }
+
+        return $schema;
     }
 
     /**

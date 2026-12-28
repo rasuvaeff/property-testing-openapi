@@ -26,6 +26,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\ServerSentEvents;
 use Rasuvaeff\PropertyTesting\OpenApi\InvalidCase;
 use Rasuvaeff\PropertyTesting\OpenApi\NegativeRequestCaseArbitrary;
 use Rasuvaeff\PropertyTesting\OpenApi\NegativeResponseCaseArbitrary;
+use Rasuvaeff\PropertyTesting\OpenApi\Psr15Transport;
 use Rasuvaeff\PropertyTesting\OpenApi\RedactionPolicy;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestCaseArbitrary;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestMaterializer;
@@ -363,6 +364,138 @@ final class ItemBodiesTest
         $responses = (new NegativeResponseCaseArbitrary())->categoriesForOperation($operation, 200);
         Assert::same($responses['type']->generate(new Random(1))->value['misuse']['name'], 'z');
         Assert::same($responses['json-syntax']->generate(new Random(1))->value['body']['mediaType'], 'application/json');
+    }
+
+    public function everyMisuseOfAMixedBodyIsBuiltAndRefused(): void
+    {
+        $object = ['type' => 'object', 'required' => ['z'], 'additionalProperties' => false, 'properties' => ['z' => ['type' => 'integer', 'minimum' => 1]]];
+        foreach ([
+            'JSON first' => ['application/json' => ['schema' => $object], self::LINES => ['itemSchema' => self::ITEM], self::MIXED => ['itemSchema' => ['type' => 'integer']]],
+            'a sequence first' => [self::EVENTS => ['itemSchema' => ['properties' => ['event' => ['type' => 'string', 'enum' => ['x']]]]], self::MIXED => ['itemSchema' => ['type' => 'integer']], 'text/plain' => ['schema' => ['type' => 'string']]],
+            'a refused sequence' => [self::EVENTS => ['itemSchema' => ['type' => 'object', 'required' => ['user'], 'properties' => ['event' => ['type' => 'string', 'enum' => ['x']]]]], 'text/plain' => ['schema' => ['type' => 'string']]],
+            'a refused sequence before another' => [self::EVENTS => ['itemSchema' => ['type' => 'object', 'required' => ['user'], 'properties' => ['event' => ['type' => 'string', 'enum' => ['x']]]]], self::LINES => ['itemSchema' => self::ITEM]],
+            'a form' => ['multipart/form-data' => ['schema' => ['type' => 'object', 'required' => ['f'], 'properties' => ['f' => ['type' => 'string']]], 'encoding' => ['f' => ['contentType' => 'text/plain']]], self::LINES => ['itemSchema' => self::ITEM]],
+        ] as $name => $content) {
+            $contract = self::contract($content, required: true);
+            $operation = $contract->operation('POST /x');
+            $random = new Random(12);
+            foreach ((new NegativeRequestCaseArbitrary())->categoriesForOperation($operation) as $category => $cases) {
+                for ($draw = 0; $draw < self::DRAWS; ++$draw) {
+                    Assert::false($contract->validateRequest(self::request($operation, $cases->generate($random)->value))->isValid(), $name . ' ' . $category);
+                }
+            }
+            foreach ((new NegativeResponseCaseArbitrary())->categoriesForOperation($operation, 200) as $category => $cases) {
+                for ($draw = 0; $draw < self::DRAWS; ++$draw) {
+                    Assert::false($contract->validateResponse('POST /x', self::response($operation, $cases->generate($random)->value))->isValid(), $name . ' ' . $category);
+                }
+            }
+        }
+    }
+
+    public function aMisuseSkipsASequenceNoCaseCarries(): void
+    {
+        $refused = ['itemSchema' => ['type' => 'object', 'required' => ['user'], 'properties' => ['event' => ['type' => 'string', 'enum' => ['x']]]]];
+        $operation = self::contract([self::EVENTS => $refused, 'text/plain' => ['schema' => ['type' => 'string']]], required: true)->operation('POST /x');
+        Assert::false(array_key_exists('body-enum', (new NegativeRequestCaseArbitrary())->categoriesForOperation($operation)));
+        Assert::false(array_key_exists('enum', (new NegativeResponseCaseArbitrary())->categoriesForOperation($operation, 200)));
+
+        $operation = self::contract([self::EVENTS => $refused, self::LINES => ['itemSchema' => self::ITEM]], required: true)->operation('POST /x');
+        Assert::same((new NegativeRequestCaseArbitrary())->categoriesForOperation($operation)['body-type']->generate(new Random(1))->value['body']['mediaType'], self::LINES);
+    }
+
+    public function anUndeclaredStatusTakesTheBodyOfARangeResponse(): void
+    {
+        $contract = Contract::fromArray(['openapi' => '3.2.0', 'paths' => ['/x' => ['get' => ['responses' => [
+            '200' => ['content' => ['application/json' => ['schema' => ['type' => 'integer']]]],
+            '2XX' => ['content' => [self::LINES => ['itemSchema' => self::ITEM]]],
+        ]]]]]);
+        $operation = $contract->operation('GET /x');
+        $cases = (new NegativeResponseCaseArbitrary())->undeclaredStatusForOperation($operation, 201);
+        $random = new Random(1);
+        for ($draw = 0; $draw < 10; ++$draw) {
+            $case = $cases->generate($random)->value;
+            Assert::false($contract->validateResponse('GET /x', self::response($operation, $case))->isValid());
+        }
+    }
+
+    public function drawsTheEventsOfAReferencedSchema(): void
+    {
+        $event = ['type' => 'object', 'required' => ['event'], 'properties' => ['event' => ['type' => 'string'], 'data' => ['type' => 'string', 'maxLength' => 9]]];
+        $reference = ['$ref' => '#/components/schemas/Event'];
+        foreach ([
+            $reference,
+            $reference + ['required' => ['id'], 'oneOf' => [['properties' => ['event' => ['const' => 'add']]], ['properties' => ['event' => ['const' => 'drop']]]]],
+        ] as $schema) {
+            $contract = self::contract([self::EVENTS => ['itemSchema' => $schema]], ['components' => ['schemas' => ['Event' => $event]]], required: true);
+            $operation = $contract->operation('POST /x');
+            $requests = (new RequestCaseArbitrary())->forOperation($operation);
+            $responses = (new ResponseCaseArbitrary())->forOperation($operation, 200);
+            $random = new Random(8);
+            for ($draw = 0; $draw < self::DRAWS; ++$draw) {
+                Assert::same(self::messages($contract->validateRequest(self::request($operation, $requests->generate($random)->value))->violations), []);
+                Assert::same(self::messages($contract->validateResponse('POST /x', self::response($operation, $responses->generate($random)->value))->violations), []);
+            }
+        }
+    }
+
+    public function theApplicationReadsPositionalPartsItself(): void
+    {
+        $contract = self::contract([self::MIXED => ['itemSchema' => ['type' => 'integer']]], required: true);
+        $operation = $contract->operation('POST /x');
+        $request = self::request($operation, (new RequestCaseArbitrary())->forOperation($operation)->generate(new Random(3))->value);
+        $factory = new Psr17Factory();
+        $handler = new class implements \Psr\Http\Server\RequestHandlerInterface {
+            public ?\Psr\Http\Message\ServerRequestInterface $seen = null;
+
+            #[\Override]
+            public function handle(\Psr\Http\Message\ServerRequestInterface $request): \Psr\Http\Message\ResponseInterface
+            {
+                $this->seen = $request;
+
+                return (new Psr17Factory())->createResponse(204);
+            }
+        };
+        (new Psr15Transport($handler, $factory, streams: $factory, uploadedFiles: $factory))->send($request);
+
+        Assert::same($handler->seen?->getUploadedFiles(), []);
+        Assert::same((array) $handler->seen?->getParsedBody(), []);
+        Assert::same((string) $handler->seen?->getBody(), (string) $request->getBody());
+    }
+
+    #[DataProvider('partShapeProvider')]
+    public function refusesAPartWithoutItsMembers(mixed $part): void
+    {
+        $operation = self::contract([self::MIXED => ['itemSchema' => []]])->operation('POST /x');
+        $body = ['mediaType' => self::MIXED, 'encoding' => 'multipart', 'positional' => true, 'boundary' => 'b', 'parts' => [$part]];
+        $message = 'A multipart part must carry string "name", "value", "encoding" and "contentType" members and a map of "headers"';
+
+        Assert::same(self::refusal(static fn() => self::request($operation, self::requestCase($body))), [InvalidCase::class, $message]);
+        Assert::same(self::refusal(static fn() => self::response($operation, self::responseCase($body))), [InvalidCase::class, $message]);
+    }
+
+    public static function partShapeProvider(): iterable
+    {
+        $part = ['name' => '0', 'value' => 'a', 'encoding' => 'text', 'contentType' => 'text/plain', 'headers' => []];
+        yield 'nothing' => [[]];
+        yield 'text' => ['a'];
+        foreach (array_keys($part) as $member) {
+            yield 'no ' . $member => [array_diff_key($part, [$member => true])];
+        }
+    }
+
+    public function anExampleOfNoSequenceContributesNothing(): void
+    {
+        $json = ['application/json' => ['schema' => ['type' => 'integer'], 'example' => 5]];
+        foreach ([
+            'one item' => ['itemSchema' => ['type' => 'object'], 'example' => ['a' => 1]],
+            'a named item' => ['itemSchema' => ['type' => 'integer'], 'examples' => ['one' => ['value' => 3]]],
+            'no list' => ['schema' => ['type' => 'object'], 'example' => [1]],
+        ] as $media) {
+            $cases = (new DocumentExamples())->forOperation(self::contract([self::LINES => $media] + $json, required: true)->operation('POST /x'));
+
+            Assert::same(array_map(static fn(array $case): mixed => $case['body']['value'], $cases), ['example' => 5]);
+            Assert::same((new DocumentExamples())->forOperation(self::contract([self::LINES => $media, 'application/json' => ['schema' => []]], required: true)->operation('POST /x')), []);
+        }
     }
 
     public function sendsSetCookieLineByLine(): void

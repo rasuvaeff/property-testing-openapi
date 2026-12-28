@@ -132,15 +132,18 @@ final readonly class ResponseMaterializer
      */
     private function sequenceDefinition(Operation $operation, int $status, string $mediaType, ?array $misuse): array
     {
-        $statuses = $misuse !== null && $misuse['kind'] === 'undeclared-status' ? array_keys($operation->responses) : [];
-        foreach ([$status, ...$statuses] as $candidate) {
-            $definition = $this->declared($operation, (int) str_ireplace('X', '0', (string) $candidate), $mediaType);
-            if ($definition !== null) {
-                return $definition;
+        $definition = $this->declared($operation, $status, $mediaType);
+        if ($definition === null && $misuse !== null && $misuse['kind'] === 'undeclared-status') {
+            /** @var mixed $response */
+            foreach ($operation->responses as $response) {
+                $content = is_array($response) ? CaseMaps::arrayOf($response['content'] ?? null) : [];
+                if (isset($content[$mediaType])) {
+                    return CaseMaps::arrayOf($content[$mediaType]);
+                }
             }
         }
 
-        throw new InvalidCase(sprintf('Response body media type "%s" is not declared', $mediaType));
+        return $definition ?? throw new InvalidCase(sprintf('Response body media type "%s" is not declared', $mediaType));
     }
 
     /** @return array<array-key, mixed> */

@@ -9,8 +9,10 @@ use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ListBodies;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ServerSentEvents;
+use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 
 /**
  * The values a misuse writes into the first item of a sequence body (OAS
@@ -31,16 +33,19 @@ final readonly class ItemTargets
     }
 
     /**
-     * The first declared sequence the contract reads item by item.
+     * The first declared sequence the contract reads item by item, among the
+     * ones a valid case carries: a refused one is skipped beside another
+     * media type, and no case would have an item to break.
      *
      * @return array{mediaType: non-empty-string, definition: array<array-key, mixed>}|null
      */
-    public function sequence(mixed $content, SchemaDialect $dialect): ?array
+    public function sequence(mixed $content, SchemaDialect $dialect, SchemaDirection $direction): ?array
     {
         /** @var mixed $definition */
         foreach (is_array($content) ? $content : [] as $mediaType => $definition) {
             if (is_string($mediaType) && $mediaType !== '' && is_array($definition)
-                && ListBodies::isSequence($mediaType, $definition, $dialect) && ListBodies::isConstrained($definition)) {
+                && ListBodies::isSequence($mediaType, $definition, $dialect) && ListBodies::isConstrained($definition)
+                && $this->isGenerated($mediaType, $definition, $direction)) {
                 return ['mediaType' => $mediaType, 'definition' => $definition];
             }
         }
@@ -77,6 +82,18 @@ final readonly class ItemTargets
             $targets,
             static fn(array $target): bool => ServerSentEvents::isWritable([$target['name'] => $target['invalid']] + ['data' => '']),
         ));
+    }
+
+    /** @param array<array-key, mixed> $definition the Media Type Object */
+    private function isGenerated(string $mediaType, array $definition, SchemaDirection $direction): bool
+    {
+        try {
+            (new SequenceBodies($direction))->arbitrary($mediaType, $definition);
+        } catch (UnsupportedGeneration) {
+            return false;
+        }
+
+        return true;
     }
 
     /** Whether a drawn body has a first item the target can be written into. */

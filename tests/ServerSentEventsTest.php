@@ -30,7 +30,7 @@ final class ServerSentEventsTest
         $retry = static fn(array $written): array => ['type' => 'object', 'properties' => ['retry' => $written] + $data, 'required' => ['data']];
 
         yield 'any value' => [[], ['type' => 'object', 'properties' => $data, 'required' => ['data']]];
-        yield 'data required twice' => [['required' => ['data', 'event']], ['required' => ['data', 'event'], 'type' => 'object', 'properties' => $data]];
+        yield 'data required twice' => [['required' => ['data', 'event']], ['required' => ['data', 'event'], 'type' => 'object', 'properties' => ['event' => ['type' => 'string']] + $data]];
         yield 'unknown members' => [['type' => ['object', 'null'], 'properties' => ['x' => [], 'data' => true]], ['type' => 'object', 'properties' => $data, 'required' => ['data']]];
         yield 'a member that never comes' => [['properties' => ['id' => false]], ['properties' => ['id' => false] + $data, 'type' => 'object', 'required' => ['data']]];
         yield 'an additional schema' => [
@@ -54,6 +54,12 @@ final class ServerSentEventsTest
         ];
         yield 'an anyOf' => [['anyOf' => [['required' => ['id']]]], ['anyOf' => [['allOf' => [$base, ['required' => ['id']]]]]]];
         yield 'a conjunction' => [['type' => 'object', 'allOf' => [['properties' => ['x' => []]], true]], ['type' => 'object', 'allOf' => [['properties' => []], true], 'properties' => $data, 'required' => ['data']]];
+        foreach (['oneOf', 'anyOf'] as $keyword) {
+            yield $keyword . ' of a conjunction' => [
+                ['type' => 'object', 'allOf' => [['required' => ['id']], ['required' => ['event'], $keyword => [['properties' => ['id' => false]]]]]],
+                ['anyOf' => [['allOf' => [['type' => 'object', 'allOf' => [['required' => ['id']], ['required' => ['event']]], 'properties' => ['event' => ['type' => 'string'], 'id' => ['type' => 'string']] + $data, 'required' => ['data']], ['properties' => ['id' => false]]]]]],
+            ];
+        }
         yield 'two unions' => [['anyOf' => [[]], 'oneOf' => [[]]], ['anyOf' => [[]], 'oneOf' => [[]], 'type' => 'object', 'properties' => $data, 'required' => ['data']]];
     }
 

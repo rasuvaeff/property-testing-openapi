@@ -25,6 +25,7 @@ final readonly class MultipartWriter
         if ($boundary === '' || strlen($boundary) > 70 || preg_match("/^[0-9A-Za-z'()+_,.\/:=? -]+\\z/", $boundary) !== 1) {
             throw new InvalidCase('Multipart boundary is invalid');
         }
+        self::assertParts($parts);
         $payload = '';
         foreach ($parts as $part) {
             $name = $part['name'];
@@ -49,6 +50,18 @@ final readonly class MultipartWriter
         }
 
         return $payload . '--' . $boundary . "--\r\n";
+    }
+
+    /** @param array<array-key, mixed> $parts */
+    private static function assertParts(array $parts): void
+    {
+        /** @var mixed $part */
+        foreach ($parts as $part) {
+            if (!is_array($part) || !is_string($part['name'] ?? null) || !is_string($part['value'] ?? null) || !is_string($part['encoding'] ?? null)
+                || !is_string($part['contentType'] ?? null) || !is_array($part['headers'] ?? null)) {
+                throw new InvalidCase('A multipart part must carry string "name", "value", "encoding" and "contentType" members and a map of "headers"');
+            }
+        }
     }
 
     private static function quoteHeader(string $value): string

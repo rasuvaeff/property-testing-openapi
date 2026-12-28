@@ -153,11 +153,20 @@ final readonly class DocumentExamples
             }
             $unnamed = $this->unnamed($definition, $schema);
             $named = $this->named($definition['examples'] ?? null, sprintf('request body "%s"', $mediaType), $operation->dialect);
+            if ($encoding === 'sequence') {
+                // Only a list of items or the text of the whole body is an
+                // example of a sequence; one item is not.
+                $unnamed = $unnamed !== null && $this->isSequence($unnamed['value']) ? $unnamed : null;
+                $named = array_filter($named, fn(array $example): bool => $this->isSequence($example['value']));
+
+                try {
+                    $schema = ListBodies::schema($definition);
+                } catch (UnsupportedGeneration) {
+                    continue;
+                }
+            }
             if ($unnamed === null && $named === []) {
                 continue;
-            }
-            if ($encoding === 'sequence') {
-                $schema = ListBodies::schema($definition);
             }
 
             return [
@@ -172,6 +181,11 @@ final readonly class DocumentExamples
         }
 
         return null;
+    }
+
+    private function isSequence(mixed $example): bool
+    {
+        return is_string($example) || (is_array($example) && array_is_list($example));
     }
 
     /**
