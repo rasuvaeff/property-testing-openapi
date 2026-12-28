@@ -200,6 +200,22 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
 - CI actions stay SHA-pinned with read-only permissions and checkout
   credentials disabled.
 
+## Mutation run: how a mutant's process differs
+
+`tests/Support/Mutation/` is active only under `INFECTION=1`, which Infection
+sets for mutant processes: the run ends at the first failed test, `#[Property]`
+tests do not shrink, and tests go in order of their `runs`, the zoo property
+last. On 2026-12-28 that took a full local run from 28 minutes to 9-10. No
+escaped mutant became killed; 22 false detections went away, so the score is
+91.86% on 5835 mutants where it used to read 92.2%.
+
+- It must never fail a test on unmutated source, or every mutant that test
+  covers counts as killed. `composer mutation` checks this first; never drop
+  that step.
+- `timeout` in `infection.json5` must stay above the time ALL covering tests of
+  a surviving mutant take. At 60 s, 22 survivors were reported Timed Out, which
+  counts as detected. Many timeouts in a summary mean the score is inflated.
+
 ## Mutation gate: known equivalent classes
 
 `composer mutation` (minMsi 91, against a measured 91.96% on 4040 mutants
