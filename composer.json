@@ -98,6 +98,7 @@
         "cs:fix": "php-cs-fixer fix --diff --config=.php-cs-fixer.php",
         "mutation": [
             "Composer\\Config::disableProcessTimeout",
+            "INFECTION=1 testo --suite=Unit",
             "infection --threads=max --with-uncovered"
         ],
         "psalm": "psalm --no-cache",

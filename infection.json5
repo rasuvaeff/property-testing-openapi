@@ -17,7 +17,13 @@
     // MSI denominator. ContractSuiteTest::zooValidCasesPassTheBuiltInChecks (900 runs over
     // the whole zoo) takes ~12 s alone, over the 10 s default: 369 mutants were skipped on
     // 2026-11-03, and how many depended on host load, so the score moved between runs.
-    "timeout": 60,
+    //
+    // The timeout must also stay above what ALL covering tests of a surviving mutant take
+    // on a loaded runner. At 60 it did not: a mutant nothing kills ran past it and was
+    // reported Timed Out, which counts as detected, so survivors raised the score. Killed
+    // mutants do not pay for the margin, tests/Support/Mutation ends them at the first
+    // failure.
+    "timeout": 180,
     // Set below the measured score, never at it. A gate at the current value
     // has no headroom: adding source code adds mutants, some of them
     // equivalent by construction, and the score falls before any test can be
