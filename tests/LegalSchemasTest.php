@@ -13,6 +13,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\ScalarArbitraries;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\SchemaFacts;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\FormBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartBodies;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\PartHeaders;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestCaseArbitrary;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestMaterializer;
 use Rasuvaeff\PropertyTesting\OpenApi\ResponseCaseArbitrary;
@@ -37,6 +38,7 @@ use Testo\Test;
 #[Covers(ScalarArbitraries::class)]
 #[Covers(FormBodies::class)]
 #[Covers(MultipartBodies::class)]
+#[Covers(PartHeaders::class)]
 final class LegalSchemasTest
 {
     #[DataProvider('requestProvider')]

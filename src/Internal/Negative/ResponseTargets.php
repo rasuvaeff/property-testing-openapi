@@ -6,7 +6,9 @@ namespace Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative;
 
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\ResponseCaseArbitrary;
 use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 
@@ -26,6 +28,7 @@ final readonly class ResponseTargets
     public function __construct(
         private ResponseCaseArbitrary $valid = new ResponseCaseArbitrary(),
         private JsonBodyWitness $witnesses = new JsonBodyWitness(),
+        private ItemTargets $items = new ItemTargets(),
     ) {}
 
     /**
@@ -126,13 +129,52 @@ final readonly class ResponseTargets
      */
     public function bodyWitness(Operation $operation, int $status, string $kind): array
     {
+        $sequence = $this->sequenceBody($operation, $status);
+        if ($sequence !== null) {
+            $targets = $this->items->targets($sequence['mediaType'], $sequence['definition'], $kind, $operation->dialect, SchemaDirection::Response);
+
+            return $targets === [] ? throw $this->noWitness($operation, $status, $kind) : $targets;
+        }
         $schema = $this->requireJsonBody($operation, $status, $kind . ' mismatch')['schema'];
         $targets = $this->witnesses->findAll($schema, $kind, $operation->dialect, SchemaDirection::Response);
         if ($targets !== []) {
             return $targets;
         }
 
-        throw new UnsupportedGeneration(sprintf('Response for status %d of operation "%s" has no body value with a constructible %s mismatch', $status, $operation->key, $kind));
+        throw $this->noWitness($operation, $status, $kind);
+    }
+
+    /**
+     * The sequence body (OAS 3.2) the misuses of a body value are written
+     * into: the first one, of a response that declares no JSON body.
+     *
+     * @return array{mediaType: non-empty-string, definition: array<array-key, mixed>}|null
+     */
+    public function sequenceBody(Operation $operation, int $status): ?array
+    {
+        $content = $this->mapOf($operation->responseFor($status)['definition']['content'] ?? null);
+        foreach (array_keys($content) as $mediaType) {
+            if (is_string($mediaType) && MediaType::isJson($mediaType)) {
+                return null;
+            }
+        }
+
+        return $this->items->sequence($content, $operation->dialect, SchemaDirection::Response);
+    }
+
+    /** @return non-empty-string the media type a malformed JSON payload is sent under */
+    public function jsonSyntax(Operation $operation, int $status): string
+    {
+        $sequence = $this->sequenceBody($operation, $status);
+
+        return $sequence !== null && SequenceWriter::isJson($sequence['mediaType'])
+            ? $sequence['mediaType']
+            : $this->requireJsonBody($operation, $status, 'malformed JSON case')['mediaType'];
+    }
+
+    private function noWitness(Operation $operation, int $status, string $kind): UnsupportedGeneration
+    {
+        return new UnsupportedGeneration(sprintf('Response for status %d of operation "%s" has no body value with a constructible %s mismatch', $status, $operation->key, $kind));
     }
 
     /** @return array<array-key, mixed> */

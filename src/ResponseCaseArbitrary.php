@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace Rasuvaeff\PropertyTesting\OpenApi;
 
 use Rasuvaeff\OpenApiContract\Operation;
+use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\AnyValue;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\ListBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\PositionalMultipart;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RawBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ResponseSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
 
 /**
@@ -27,11 +31,12 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
  * 'raw'`). A status the document does not declare, a required header
  * without a schema, or a body with neither fail closed.
  *
+ * @psalm-import-type PartData from ContractSuite
  * @psalm-type ResponseCaseData = array{
  *     operationKey: string,
  *     status: int,
  *     headers: array<string, string|list<string>>,
- *     body: null|array{mediaType: string, encoding: 'json'|'raw', value: mixed},
+ *     body: null|array{mediaType: string, encoding: 'json'|'multipart'|'raw'|'sequence', value?: mixed, boundary?: string, positional?: bool, parts?: list<PartData>},
  *     misuse: null|array{kind: non-empty-string, location: 'status'|'header'|'body', name: string},
  * }
  *
@@ -45,11 +50,17 @@ final readonly class ResponseCaseArbitrary
 
     private ParameterSchemas $parameterSchemas;
 
+    private SequenceBodies $sequences;
+
+    private PositionalMultipart $positional;
+
     public function __construct()
     {
         $this->schemas = new SchemaArbitraryCompiler(direction: SchemaDirection::Response);
         $this->responseSchemas = new ResponseSchemas();
         $this->parameterSchemas = new ParameterSchemas();
+        $this->sequences = new SequenceBodies(SchemaDirection::Response);
+        $this->positional = new PositionalMultipart(SchemaDirection::Response);
     }
 
     /**
@@ -57,7 +68,7 @@ final readonly class ResponseCaseArbitrary
      *     operationKey: string,
      *     status: int,
      *     headers: array<string, string|list<string>>,
-     *     body: null|array{mediaType: string, encoding: 'json'|'raw', value: mixed},
+     *     body: null|array{mediaType: string, encoding: 'json'|'multipart'|'raw'|'sequence', value?: mixed, boundary?: string, positional?: bool, parts?: list<PartData>},
      *     misuse: null,
      * }>
      */
@@ -66,7 +77,7 @@ final readonly class ResponseCaseArbitrary
         $definition = $this->definition($operation, $status);
         $arbitrary = Gen::map(Gen::record([
             'headers' => $this->headers($definition, $operation->key, $status),
-            'body' => $this->body($definition, $operation->key, $status),
+            'body' => $this->body($definition, $operation->key, $status, $operation->dialect),
         ]), static fn(array $parts): array => [
             'operationKey' => $operation->key,
             'status' => $status,
@@ -79,7 +90,7 @@ final readonly class ResponseCaseArbitrary
          *     operationKey: string,
          *     status: int,
          *     headers: array<string, string|list<string>>,
-         *     body: null|array{mediaType: string, encoding: 'json'|'raw', value: mixed},
+         *     body: null|array{mediaType: string, encoding: 'json'|'multipart'|'raw'|'sequence', value?: mixed, boundary?: string, positional?: bool, parts?: list<PartData>},
          *     misuse: null,
          * }> $arbitrary */
         return $arbitrary;
@@ -229,6 +240,28 @@ final readonly class ResponseCaseArbitrary
     }
 
     /**
+     * A body that is not one JSON document: a sequence, parts by position, or
+     * raw text; `null` for a media type this package does not generate.
+     *
+     * @param array<array-key, mixed> $definition
+     * @return null|ArbitraryInterface<mixed>
+     */
+    private function otherBody(string $mediaType, array $definition, SchemaDialect $dialect): ?ArbitraryInterface
+    {
+        if (ListBodies::isSequence($mediaType, $definition, $dialect)) {
+            return $this->sequences->arbitrary($mediaType, $definition);
+        }
+        if (ListBodies::isPositional($mediaType, $definition, $dialect)) {
+            return $this->positional->arbitrary($mediaType, $definition, $dialect);
+        }
+        if (RawBodies::carries($mediaType) || ListBodies::isSequenceText($mediaType, $definition, $dialect)) {
+            return RawBodies::arbitrary($mediaType, $this->rawSchema($mediaType, $definition), $this->schemas);
+        }
+
+        return null;
+    }
+
+    /**
      * The first JSON media type the Response Object declares, and beside it
      * every media type sent as it is (`text/plain`,
      * `application/octet-stream`, #170), drawn evenly. A raw media type whose
@@ -238,7 +271,7 @@ final readonly class ResponseCaseArbitrary
      * @param array<string, mixed> $definition
      * @return ArbitraryInterface<mixed>
      */
-    private function body(array $definition, string $operationKey, int $status): ArbitraryInterface
+    private function body(array $definition, string $operationKey, int $status, SchemaDialect $dialect): ArbitraryInterface
     {
         $content = $definition['content'] ?? null;
         if (!is_array($content) || $content === []) {
@@ -265,12 +298,15 @@ final readonly class ResponseCaseArbitrary
         }
         $rawRefusal = null;
         foreach ($content as $mediaType => $mediaDefinition) {
-            if (!is_string($mediaType) || $mediaType === '' || !is_array($mediaDefinition) || !RawBodies::carries($mediaType)) {
+            if (!is_string($mediaType) || $mediaType === '' || !is_array($mediaDefinition)) {
                 continue;
             }
 
             try {
-                $bodies[] = [1, RawBodies::arbitrary($mediaType, $this->rawSchema($mediaType, $mediaDefinition), $this->schemas)];
+                $body = $this->otherBody($mediaType, $mediaDefinition, $dialect);
+                if ($body instanceof ArbitraryInterface) {
+                    $bodies[] = [1, $body];
+                }
             } catch (UnsupportedGeneration $refusal) {
                 $rawRefusal ??= $refusal->inOperation($operationKey, sprintf('response "%d" body', $status));
             }

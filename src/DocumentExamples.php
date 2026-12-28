@@ -6,6 +6,7 @@ namespace Rasuvaeff\PropertyTesting\OpenApi;
 
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDialect;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\ListBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
@@ -86,7 +87,7 @@ final readonly class DocumentExamples
     }
 
     /**
-     * @return list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'raw', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}>
+     * @return list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'raw'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}>
      */
     private function parts(Operation $operation): array
     {
@@ -126,7 +127,7 @@ final readonly class DocumentExamples
     }
 
     /**
-     * @return null|array{location: 'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}
+     * @return null|array{location: 'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}
      */
     private function bodyPart(Operation $operation): ?array
     {
@@ -134,6 +135,7 @@ final readonly class DocumentExamples
             $encoding = match (true) {
                 MediaType::isJson($mediaType) => 'json',
                 MediaType::normalize($mediaType) === 'application/x-www-form-urlencoded' => 'form',
+                ListBodies::isSequence($mediaType, $definition, $operation->dialect) => 'sequence',
                 default => null,
             };
             // A media type this phase cannot encode, or one carrying no
@@ -151,6 +153,18 @@ final readonly class DocumentExamples
             }
             $unnamed = $this->unnamed($definition, $schema);
             $named = $this->named($definition['examples'] ?? null, sprintf('request body "%s"', $mediaType), $operation->dialect);
+            if ($encoding === 'sequence') {
+                // Only a list of items or the text of the whole body is an
+                // example of a sequence; one item is not.
+                $unnamed = $unnamed !== null && $this->isSequence($unnamed['value']) ? $unnamed : null;
+                $named = array_filter($named, fn(array $example): bool => $this->isSequence($example['value']));
+
+                try {
+                    $schema = ListBodies::schema($definition);
+                } catch (UnsupportedGeneration) {
+                    continue;
+                }
+            }
             if ($unnamed === null && $named === []) {
                 continue;
             }
@@ -167,6 +181,11 @@ final readonly class DocumentExamples
         }
 
         return null;
+    }
+
+    private function isSequence(mixed $example): bool
+    {
+        return is_string($example) || (is_array($example) && array_is_list($example));
     }
 
     /**
@@ -215,7 +234,7 @@ final readonly class DocumentExamples
 
     /**
      * @param CaseData $base
-     * @param list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'raw', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}> $parts
+     * @param list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'raw'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}> $parts
      * @return CaseData
      */
     private function apply(array $base, array $parts, ?string $name): array
@@ -227,11 +246,16 @@ final readonly class DocumentExamples
                 continue;
             }
             if ($part['location'] === 'body') {
-                $case['body'] = ['mediaType' => $part['mediaType'], 'encoding' => $part['encoding'], 'value' => $this->requestSchemas->value($example['value'], $part['schema'])];
+                // A sequence written out as text is the payload itself.
+                $encoding = $part['encoding'] === 'sequence' && is_string($example['value']) ? 'raw' : $part['encoding'];
+                $case['body'] = ['mediaType' => $part['mediaType'], 'encoding' => $encoding, 'value' => $this->requestSchemas->value($example['value'], $part['schema'])];
 
                 continue;
             }
             if ($part['location'] === 'querystring') {
+                if ($part['encoding'] === 'sequence') {
+                    throw new \LogicException('A query string is never a sequence');
+                }
                 if ($part['encoding'] === 'raw' && !is_string($example['value'])) {
                     throw new UnsupportedGeneration(sprintf('Example of parameter "%s" must be a string for media type "%s"', $part['name'], $part['mediaType']));
                 }

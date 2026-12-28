@@ -8,6 +8,7 @@ use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 
 /**
@@ -26,6 +27,7 @@ final readonly class BodyTargets
         private SchemaProbe $probe = new SchemaProbe(),
         private JsonBodyWitness $witnesses = new JsonBodyWitness(),
         private RequestSchemas $schemas = new RequestSchemas(),
+        private ItemTargets $items = new ItemTargets(),
     ) {}
 
     /**
@@ -37,6 +39,9 @@ final readonly class BodyTargets
      * valid (#94).
      *
      * @param Kind $kind
+     * Without a JSON body it is the first item of a sequence (OAS 3.2) that
+     * carries the value.
+     *
      * @return array{mediaType: non-empty-string, targets: non-empty-list<array{name: string, invalid: Witness}>}
      */
     public function bodyWitness(Operation $operation, string $kind): array
@@ -46,6 +51,13 @@ final readonly class BodyTargets
             $targets = $this->witnesses->findAll($this->schemas->effective($body['schema']), $kind, $operation->dialect, SchemaDirection::Request);
             if ($targets !== []) {
                 return ['mediaType' => $body['mediaType'], 'targets' => $targets];
+            }
+        }
+        $sequence = $body === null ? $this->sequenceBody($operation) : null;
+        if ($sequence !== null) {
+            $targets = $this->items->targets($sequence['mediaType'], $sequence['definition'], $kind, $operation->dialect, SchemaDirection::Request);
+            if ($targets !== []) {
+                return ['mediaType' => $sequence['mediaType'], 'targets' => $targets];
             }
         }
 
@@ -183,6 +195,36 @@ final readonly class BodyTargets
         }
 
         return $declared;
+    }
+
+    /**
+     * The media type a malformed JSON payload is sent under: the JSON body,
+     * or without one the first sequence of JSON values the contract reads.
+     *
+     * @return non-empty-string
+     */
+    public function jsonSyntax(Operation $operation): string
+    {
+        $mediaType = $this->jsonBody($operation)['mediaType'] ?? null;
+        if ($mediaType !== null) {
+            return $mediaType;
+        }
+        $sequence = $this->sequenceBody($operation);
+        if ($sequence !== null && SequenceWriter::isJson($sequence['mediaType'])) {
+            return $sequence['mediaType'];
+        }
+
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body for a malformed JSON case', $operation->key));
+    }
+
+    /** @return array{mediaType: non-empty-string, definition: array<array-key, mixed>}|null */
+    private function sequenceBody(Operation $operation): ?array
+    {
+        if (($operation->requestBody['required'] ?? false) !== true) {
+            return null;
+        }
+
+        return $this->items->sequence($operation->requestBody['content'] ?? null, $operation->dialect, SchemaDirection::Request);
     }
 
     /** @return array{mediaType: non-empty-string, schema: array<string, mixed>}|null */

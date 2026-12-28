@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface;
 use Psr\Http\Message\ServerRequestInterface;
 use Psr\Http\Server\RequestHandlerInterface;
 use Rasuvaeff\OpenApiContract\Contract;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSerializer;
@@ -36,6 +37,7 @@ use Testo\Test;
 #[Covers(ParameterTargets::class)]
 #[Covers(RequestCaseArbitrary::class)]
 #[Covers(RequestMaterializer::class)]
+#[Covers(MultipartWriter::class)]
 #[Covers(NegativeRequestCaseArbitrary::class)]
 final class CookieStyleTest
 {

@@ -12,9 +12,11 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\JsonBodyEncoder;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSerializer;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
 
 /**
@@ -41,6 +43,8 @@ final readonly class RequestMaterializer
 
     private JsonBodyEncoder $json;
 
+    private SequenceWriter $sequences;
+
     public function __construct(
         private RequestFactoryInterface $requests,
         private StreamFactoryInterface $streams,
@@ -51,6 +55,7 @@ final readonly class RequestMaterializer
         }
         $this->parameters = new ParameterSerializer();
         $this->json = new JsonBodyEncoder();
+        $this->sequences = new SequenceWriter();
     }
 
     /**
@@ -150,8 +155,10 @@ final readonly class RequestMaterializer
             if (!is_array($parts) || !is_string($boundary)) {
                 throw new InvalidCase('Multipart request body has an invalid shape');
             }
-            $payload = $this->multipartBody($parts, $boundary);
+            $payload = MultipartWriter::write($parts, $boundary, ($body['positional'] ?? false) === true);
             $body['mediaType'] .= '; boundary=' . $boundary;
+        } elseif ($body['encoding'] === 'sequence') {
+            $payload = $this->sequences->write($body['value'] ?? null, $body['mediaType'], $operation->requestBody['content'][$body['mediaType']] ?? throw new InvalidCase(sprintf('Request body media type "%s" is not declared', $body['mediaType'])));
         } else {
             $schema = $this->bodySchema($operation, $body['mediaType'], $case['misuse']);
             $payload = $this->json->encode($body['value'] ?? null, $schema);
@@ -383,41 +390,6 @@ final readonly class RequestMaterializer
     private function bodyEncoding(Operation $operation, string $mediaType): array
     {
         return $operation->requestBody['content'][$mediaType]['encoding'] ?? [];
-    }
-
-    /** @param list<PartData> $parts */
-    private function multipartBody(array $parts, string $boundary): string
-    {
-        if ($boundary === '' || strlen($boundary) > 70 || preg_match("/^[0-9A-Za-z'()+_,.\/:=? -]+\\z/", $boundary) !== 1) {
-            throw new InvalidCase('Multipart boundary is invalid');
-        }
-        $payload = '';
-        foreach ($parts as $part) {
-            $name = $part['name'];
-            $headers = $part['headers'];
-            $contentType = $part['contentType'];
-            $value = $part['encoding'] === 'base64' ? base64_decode($part['value'], strict: true) : $part['value'];
-            if ($value === false) {
-                throw new InvalidCase('Multipart base64 value is invalid');
-            }
-            $payload .= '--' . $boundary . "\r\n";
-            $payload .= 'Content-Disposition: form-data; name="' . $this->quoteHeader($name) . '"'
-                . ($part['encoding'] === 'base64' ? '; filename="' . $this->quoteHeader($name) . '"' : '') . "\r\n";
-            ParameterSerializer::assertTransmittableHeader('Content-Type', $contentType);
-            $payload .= 'Content-Type: ' . $contentType . "\r\n";
-            foreach ($headers as $header => $headerValue) {
-                ParameterSerializer::assertTransmittableHeader($header, $headerValue);
-                $payload .= $header . ': ' . $headerValue . "\r\n";
-            }
-            $payload .= "\r\n" . $value . "\r\n";
-        }
-
-        return $payload . '--' . $boundary . "--\r\n";
-    }
-
-    private function quoteHeader(string $value): string
-    {
-        return str_replace(['\\', '"', "\r", "\n"], ['\\\\', '\\"', '', ''], $value);
     }
 
     /**

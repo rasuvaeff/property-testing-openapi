@@ -98,9 +98,9 @@ final readonly class SchemaShape
      * generator produced a map and the wire conversion then rejected it as a
      * non-scalar.
      *
-     * @param Schema $schema
+     * @param array<array-key, mixed> $schema
      */
-    private static function declares(array $schema, string $type): bool
+    public static function declares(array $schema, string $type): bool
     {
         // Read in place rather than through a local: the value is `mixed`, and
         // the annotation that would tell psalm so is one rector removes.

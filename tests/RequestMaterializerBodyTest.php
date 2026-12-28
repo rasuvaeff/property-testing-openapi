@@ -7,6 +7,7 @@ namespace Rasuvaeff\PropertyTesting\OpenApi\Tests;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\InvalidCase;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestMaterializer;
 use Testo\Assert;
@@ -21,6 +22,7 @@ use Testo\Test;
  */
 #[Test]
 #[Covers(RequestMaterializer::class)]
+#[Covers(MultipartWriter::class)]
 #[Covers(CaseMaps::class)]
 final class RequestMaterializerBodyTest
 {

@@ -7,8 +7,11 @@ namespace Rasuvaeff\PropertyTesting\OpenApi;
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ConstructibleCategories;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\BodyTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ItemTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\JsonBodyWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
@@ -268,11 +271,7 @@ final readonly class NegativeRequestCaseArbitrary
      */
     public function malformedJsonForOperation(Operation $operation): ArbitraryInterface
     {
-        $body = $this->bodyTargets->jsonBody($operation);
-        if ($body === null) {
-            throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body for a malformed JSON case', $operation->key));
-        }
-        $mediaType = $body['mediaType'];
+        $mediaType = $this->bodyTargets->jsonSyntax($operation);
 
         // Unfiltered, unlike the other two body mutations (#97): this one
         // replaces the body wholesale and never reads the valid case's
@@ -383,6 +382,9 @@ final readonly class NegativeRequestCaseArbitrary
     {
         $found = $this->bodyTargets->bodyWitness($operation, $kind);
         $mediaType = $found['mediaType'];
+        if (!MediaType::isJson($mediaType)) {
+            return $this->itemWitness($operation, $kind, $mediaType, $found['targets']);
+        }
 
         return $this->overTargets($this->jsonCases($operation, $mediaType), $found['targets'], static function (array $target) use ($kind): \Closure {
             /** @var array{name: string, invalid: Witness} $target */
@@ -413,6 +415,37 @@ final readonly class NegativeRequestCaseArbitrary
                 }
                 $case['body'] = ['mediaType' => $body['mediaType'], 'encoding' => 'json', 'value' => $value];
                 $case['misuse'] = ['kind' => $kind, 'location' => 'body', 'name' => $name];
+
+                return $case;
+            };
+        });
+    }
+
+    /**
+     * The same misuse inside the first item of a sequence body (OAS 3.2),
+     * built on the valid cases that carry the sequence.
+     *
+     * @param Kind $kind
+     * @param non-empty-list<array{name: string, invalid: Witness}> $targets
+     * @return ArbitraryInterface<CaseData>
+     */
+    private function itemWitness(Operation $operation, string $kind, string $mediaType, array $targets): ArbitraryInterface
+    {
+        // One object or none: the targets of one body are its properties, or
+        // its scalar root alone.
+        $name = $targets[0]['name'];
+        $cases = Gen::filter($this->valid->forOperation($operation), static fn(array $case): bool => ItemTargets::admits($case['body'] ?? null, $mediaType, $name));
+
+        return $this->overTargets($cases, $targets, static function (array $target) use ($kind): \Closure {
+            /** @var array{name: string, invalid: Witness} $target */
+            return static function (array $case) use ($kind, $target): array {
+                /** @var CaseData $case */
+                $body = $case['body'];
+                if ($body === null) {
+                    throw new \LogicException('Required sequence body expected for an item misuse');
+                }
+                $case['body'] = array_replace($body, ['value' => ItemTargets::written(CaseMaps::arrayOf($body['value'] ?? null), $target['name'], $target['invalid'])]);
+                $case['misuse'] = ['kind' => $kind, 'location' => 'body', 'name' => $target['name']];
 
                 return $case;
             };
@@ -660,9 +693,7 @@ final readonly class NegativeRequestCaseArbitrary
                 'kind' => 'json-syntax',
                 'side' => 'body',
                 'find' => function () use ($operation, $body): array {
-                    if ($this->bodyTargets->jsonBody($operation) === null) {
-                        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body for a malformed JSON case', $operation->key));
-                    }
+                    $this->bodyTargets->jsonSyntax($operation);
 
                     return $body('body');
                 },

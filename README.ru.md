@@ -24,7 +24,7 @@ styles и JSON, form-urlencoded или multipart request body, после чег
 
 - PHP 8.3 – 8.6
 - `ext-mbstring`
-- `rasuvaeff/openapi-contract` ^0.20 и `rasuvaeff/property-testing-core` ^1.0
+- `rasuvaeff/openapi-contract` ^0.21 и `rasuvaeff/property-testing-core` ^1.0
 - реализации `psr/http-message`, `psr/http-factory` и
   `psr/http-server-handler`: PSR-17 factory материализует запросы, а
   `ContractSuite` гоняет PSR-15 handler в процессе
@@ -97,6 +97,33 @@ case можно сохранять в property corpus.
 - **`QUERY`** считается безопасным методом; метод из `additionalOperations` —
   нет, ему нужен `allowUnsafeOperations()`.
 - **`dataValue`** в Example Object читается так же, как `value`.
+- **Последовательности** — `application/jsonl`, `application/x-ndjson`,
+  `application/ndjson`, `application/json-seq`, `*+json-seq` и
+  `text/event-stream`, в запросах и ответах. Тело кейса —
+  `{mediaType, encoding: 'sequence', value}`, где `value` — список элементов;
+  соблюдаются и `schema`, и `itemSchema`. В запросе всегда есть хотя бы один
+  элемент: пустой payload контракт читает как отсутствие тела; ответ может быть
+  пустым. У события всегда есть `data`, а кроме него только `event`, `id` и
+  `retry`: остальные необязательные члены опускаются, обязательный отвергается.
+  Тело с одной лишь строковой схемой — сырой текст.
+- **Multipart по позициям** — тело `multipart/*`, кроме `multipart/form-data`,
+  у которого есть `itemSchema`, или схема-массив, или
+  `prefixEncoding`/`itemEncoding` без схемы. Тело — `encoding: 'multipart'` с
+  `positional: true`; часть названа своей позицией (`"0"`, `"1"`), пишется без
+  `Content-Disposition` и всегда с `Content-Type`.
+- **`Set-Cookie`** со схемой-массивом отправляется по одной строке заголовка на
+  значение.
+
+Последовательность или multipart по позициям, схема которых отвергнута, рядом с
+другим media type пропускается и попадает в отчёт `OperationCoverage`; операция
+отвергается, только если другого тела нет.
+
+Ошибки в значениях (`type`, `enum`, `const`, `boundary`, `length`, `format`,
+`pattern`) портят первый элемент последовательности, если тело запроса
+обязательно и JSON-тело не объявлено; `misuse.name` — член элемента или `$` для
+элемента целиком. `json-syntax` строится только для JSON-последовательностей.
+Элементы после `prefixItems`, части по позициям, `additional-properties` и
+`media-type` не покрыты.
 
 Query-credentials нельзя совместить с параметром `querystring`: всё, что к нему
 дописано, становится частью его значения, поэтому `materialize()` бросает
@@ -509,7 +536,8 @@ query-параметры, cookies и dot-separated JSON body paths поверх 
 Cookie-параметры policy называет по одному, так что остальная часть
 отрендеренной строки `Cookie` остаётся читаемой. Для параметра
 `querystring` в `queryParameters` указывают имя самого параметра (скрывает всё
-значение) или имена его членов верхнего уровня. Body preview ограничен по байтам и
+значение) или имена его членов верхнего уровня. Путь в теле применяется к
+каждому элементу последовательности. Body preview ограничен по байтам и
 никогда не режет UTF-8 последовательность пополам.
 
 `redaction()` задаёт policy один раз на suite: её рендерит `reproduce()` по

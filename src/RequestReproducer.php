@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rasuvaeff\PropertyTesting\OpenApi;
 
 use Rasuvaeff\OpenApiContract\Operation;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 
 /**
  * Renders one data-only case as a redacted curl command.
@@ -104,6 +105,7 @@ final readonly class RequestReproducer
         // what the first already decided.
         $case['body'] = match ($body['encoding']) {
             'json', 'form' => $this->redactBodyValue($body, $policy->bodyPaths),
+            'sequence' => $this->redactItems($body, $policy->bodyPaths),
             'multipart' => $this->redactBodyParts($body, $policy->bodyPaths),
             default => $body,
         };
@@ -162,6 +164,25 @@ final readonly class RequestReproducer
             $this->redactBodyPath($value, explode('.', $path));
         }
         $body['value'] = $value;
+
+        return $body;
+    }
+
+    /**
+     * A path is one inside every item of a sequence body: the policy names
+     * members, and which item holds a secret is not known when it is written.
+     *
+     * @param BodyData $body
+     * @param list<non-empty-string> $paths
+     * @return BodyData
+     */
+    private function redactItems(array $body, array $paths): array
+    {
+        $items = CaseMaps::arrayOf($body['value'] ?? null);
+        foreach (array_keys($items) as $index) {
+            $items = array_replace($items, [$index => $this->redactBodyValue(['value' => $items[$index]] + $body, $paths)['value'] ?? null]);
+        }
+        $body['value'] = $items;
 
         return $body;
     }

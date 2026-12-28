@@ -9,6 +9,7 @@ use Rasuvaeff\OpenApiContract\Contract;
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\FormBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartBodies;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\PartHeaders;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Presence;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RawBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestCaseArbitrary;
@@ -32,6 +33,7 @@ use Testo\Test;
 #[Covers(RequestCaseArbitrary::class)]
 #[Covers(FormBodies::class)]
 #[Covers(MultipartBodies::class)]
+#[Covers(PartHeaders::class)]
 #[Covers(Presence::class)]
 #[Covers(ResponseCaseArbitrary::class)]
 final class RawBodiesTest

@@ -33,6 +33,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\LazyPhpRedisCorpusClient;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartParser;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\BodyTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\FormatRefusal;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\JsonBodyWitness;
@@ -44,6 +45,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\UndeclaredMediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\WitnessCheck;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSerializer;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\PartHeaders;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Presence;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RedisDsn;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
@@ -118,8 +120,10 @@ use Testo\Test;
 #[Covers(RequestCaseArbitrary::class)]
 #[Covers(FormBodies::class)]
 #[Covers(MultipartBodies::class)]
+#[Covers(PartHeaders::class)]
 #[Covers(Presence::class)]
 #[Covers(RequestMaterializer::class)]
+#[Covers(MultipartWriter::class)]
 #[Covers(RequestReproducer::class)]
 #[Covers(RequestSchemas::class)]
 #[Covers(ResponseCaseArbitrary::class)]

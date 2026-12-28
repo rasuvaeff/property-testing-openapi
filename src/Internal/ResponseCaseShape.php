@@ -39,8 +39,9 @@ final readonly class ResponseCaseShape
         }
         $body = $case['body'] ?? null;
         if ($body !== null && (!is_array($body) || !is_string($body['mediaType'] ?? null)
-            || !in_array($body['encoding'] ?? null, ['json', 'raw'], strict: true) || !array_key_exists('value', $body))) {
-            throw new InvalidCase('Response case "body" must be null or carry a string "mediaType", an "encoding" of "json" or "raw", and a "value"');
+            || !in_array($body['encoding'] ?? null, ['json', 'multipart', 'raw', 'sequence'], strict: true)
+            || ($body['encoding'] === 'multipart' ? !is_array($body['parts'] ?? null) || !is_string($body['boundary'] ?? null) : !array_key_exists('value', $body)))) {
+            throw new InvalidCase('Response case "body" must be null or carry a string "mediaType", an "encoding" of "json", "raw" or "sequence" with a "value", or of "multipart" with "parts" and a "boundary"');
         }
         $misuse = $case['misuse'] ?? null;
         if ($misuse !== null && (!is_array($misuse) || !is_string($misuse['kind'] ?? null) || !is_string($misuse['location'] ?? null) || !is_string($misuse['name'] ?? null))) {

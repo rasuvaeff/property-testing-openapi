@@ -62,4 +62,14 @@ final readonly class CaseMaps
 
         return $result;
     }
+
+    /**
+     * The value where it is an array, and an empty one otherwise.
+     *
+     * @return array<array-key, mixed>
+     */
+    public static function arrayOf(mixed $value): array
+    {
+        return is_array($value) ? $value : [];
+    }
 }

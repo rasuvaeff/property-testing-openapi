@@ -33,7 +33,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
  *
  * @psalm-type ParameterMap = array<string, string|list<string>|array<string, string>>
  * @psalm-type PartData = array{name: string, value: string, encoding: 'text'|'base64', contentType: string, headers: array<string, string>}
- * @psalm-type BodyData = array{boundary?: string, encoding: 'form'|'json'|'multipart'|'raw', mediaType: string, parts?: list<PartData>, value?: mixed}
+ * @psalm-type BodyData = array{boundary?: string, encoding: 'form'|'json'|'multipart'|'raw'|'sequence', mediaType: string, parts?: list<PartData>, positional?: bool, value?: mixed}
  * @psalm-type QueryStringData = array{name: string, mediaType: string, encoding: 'form'|'json'|'raw', value: mixed}
  * @psalm-type MisuseData = array{kind: non-empty-string, location: non-empty-string, name: string}
  * @psalm-type CaseData = array{

@@ -15,6 +15,7 @@ use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\PropertyTesting\OpenApi\ContractSuite;
 use Rasuvaeff\PropertyTesting\OpenApi\Credentials;
 use Rasuvaeff\PropertyTesting\OpenApi\DocumentExamples;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\QueryStringTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
@@ -44,6 +45,7 @@ use Testo\Test;
 #[Covers(RequestCaseArbitrary::class)]
 #[Covers(NegativeRequestCaseArbitrary::class)]
 #[Covers(RequestMaterializer::class)]
+#[Covers(MultipartWriter::class)]
 #[Covers(RequestReproducer::class)]
 #[Covers(DocumentExamples::class)]
 #[Covers(ContractSuite::class)]
