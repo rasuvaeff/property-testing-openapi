@@ -4,8 +4,6 @@ declare(strict_types=1);
 
 namespace Rasuvaeff\PropertyTesting\OpenApi\Internal;
 
-use Rasuvaeff\OpenApiContract\InvalidContract;
-use Rasuvaeff\OpenApiContract\SchemaCheck;
 use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
@@ -33,18 +31,12 @@ final readonly class MultipartBodies
     /** The body compiler: a request never carries a `readOnly` member. */
     private SchemaArbitraryCompiler $bodySchemas;
 
-    private SchemaArbitraryCompiler $schemas;
-
-    private ParameterSchemas $parameterSchemas;
-
-    private SchemaCheck $check;
+    private PartHeaders $headers;
 
     public function __construct()
     {
-        $this->check = new SchemaCheck();
-        $this->schemas = new SchemaArbitraryCompiler();
         $this->bodySchemas = new SchemaArbitraryCompiler(direction: SchemaDirection::Request);
-        $this->parameterSchemas = new ParameterSchemas();
+        $this->headers = new PartHeaders();
     }
 
     /**
@@ -237,7 +229,7 @@ final readonly class MultipartBodies
             if (!$this->isBinaryPart($partSchema) && !$this->isWritablePartType($contentType)) {
                 throw UnsupportedGeneration::forSchema(sprintf('Multipart property "%s" declares content type "%s", which this generator can write neither as text nor as JSON', (string) $name, $contentType));
             }
-            $plans[$name] = ['contentType' => $contentType, 'headers' => $this->headers((string) $name, $configuration['headers'] ?? [], $dialect)];
+            $plans[$name] = ['contentType' => $contentType, 'headers' => $this->headers->required((string) $name, $configuration['headers'] ?? [], $dialect)];
         }
 
         return $plans;
@@ -317,112 +309,6 @@ final readonly class MultipartBodies
         }
 
         return $this->scalar($value);
-    }
-
-    /**
-     * The value of every header a part requires. The contract checks a
-     * present part header against its schema (openapi-contract reads it as a
-     * `simple` header parameter), so the value is one the schema admits: the
-     * document's `example`, then its `default`, then the literal `x-openapi`,
-     * whichever the contract accepts first; past those, a value drawn from
-     * the schema itself at compile time. A header with no value either way
-     * is refused (#157). A header without a schema is not checked, and keeps
-     * the first candidate as before.
-     *
-     * @return array<string, string>
-     */
-    private function headers(string $property, mixed $headers, SchemaDialect $dialect): array
-    {
-        if (!is_array($headers) || array_is_list($headers)) {
-            return [];
-        }
-        $result = [];
-        foreach ($headers as $name => $definition) {
-            if (!is_string($name) || !is_array($definition)) {
-                continue;
-            }
-            if (($definition['required'] ?? false) !== true) {
-                continue;
-            }
-            $value = $this->headerValue($definition, $dialect)
-                ?? throw UnsupportedGeneration::forSchema(sprintf('multipart property "%s" requires header "%s", and no value its schema admits can be generated', $property, $name));
-
-            try {
-                ParameterSerializer::assertTransmittableHeader($name, $value);
-            } catch (InvalidCase $defect) {
-                throw UnsupportedGeneration::forSchema(sprintf('multipart property "%s": %s', $property, $defect->getMessage()));
-            }
-            $result[$name] = $value;
-        }
-
-        return $result;
-    }
-
-    /** @param array<array-key, mixed> $definition */
-    private function headerValue(array $definition, SchemaDialect $dialect): ?string
-    {
-        $candidates = [...$this->scalarOf($definition['example'] ?? null), ...$this->scalarOf($definition['default'] ?? null), 'x-openapi'];
-        $schema = $definition['schema'] ?? null;
-        if (!is_array($schema) || ($schema !== [] && array_is_list($schema))) {
-            return $this->scalar($candidates[0]);
-        }
-        /** @var array<string, mixed> $schema */
-        $list = SchemaShape::isArray($schema);
-        foreach ($candidates as $candidate) {
-            $wire = $this->scalar($candidate);
-            if (!$this->parameterSchemas->isHeaderSafe($wire, $list)) {
-                continue;
-            }
-            foreach ([$candidate, $wire] as $typed) {
-                if ($this->headerAccepts($list ? [$typed] : $typed, $schema, $dialect)) {
-                    return $wire;
-                }
-            }
-        }
-        if ($list || SchemaShape::isObject($schema)) {
-            return null;
-        }
-
-        return $this->drawnHeaderValue($schema);
-    }
-
-    /** @return list<scalar> the value, when it is a scalar */
-    private function scalarOf(mixed $value): array
-    {
-        return is_scalar($value) ? [$value] : [];
-    }
-
-    /** @param Schema $schema */
-    private function headerAccepts(mixed $value, array $schema, SchemaDialect $dialect): bool
-    {
-        try {
-            return $this->check->accepts($value, $schema, $dialect);
-        } catch (InvalidContract) {
-            return false;
-        }
-    }
-
-    /**
-     * A value drawn from a scalar header schema with the header rules a
-     * request header parameter is generated by, at the probe's fixed seed:
-     * the header of every case is the same, as it was when it was always the
-     * literal.
-     *
-     * @param Schema $schema
-     */
-    private function drawnHeaderValue(array $schema): ?string
-    {
-        $separator = ParameterSchemas::separatorOf('header', 'simple', $schema);
-
-        try {
-            $compiler = $separator === null ? $this->schemas : new SchemaArbitraryCompiler($separator);
-            $compiled = $compiler->compile($this->parameterSchemas->forLocation($schema, 'header', 'simple'));
-        } catch (UnsupportedGeneration) {
-            return null;
-        }
-        $drawn = Probe::first(Gen::filter($compiled, fn(mixed $value): bool => $this->parameterSchemas->isHeaderSafe($value)));
-
-        return $drawn === null ? null : WireValue::of($drawn['value']);
     }
 
     private function assertEncoding(mixed $encoding): void

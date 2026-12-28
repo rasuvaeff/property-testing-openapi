@@ -36,6 +36,7 @@ final class ZooContracts
         'prices.create', 'batches.create', 'hosts.create', 'notes.create', 'blobs.put',
         'animals.create', 'contacts.create', 'memos.create',
         'reports.get', 'filters.query', 'lookups.get', 'sessions.get', 'documents.copy',
+        'imports.create', 'sequences.create', 'signals.create', 'bundles.create',
     ];
 
     /**
@@ -52,7 +53,7 @@ final class ZooContracts
      *
      * @var list<string>
      */
-    public const array MODERN_OPERATIONS = ['reports.get', 'filters.query', 'lookups.get', 'sessions.get', 'documents.copy'];
+    public const array MODERN_OPERATIONS = ['reports.get', 'filters.query', 'lookups.get', 'sessions.get', 'documents.copy', 'imports.create', 'sequences.create', 'signals.create', 'bundles.create'];
 
     public static function contract(): Contract
     {
@@ -876,6 +877,57 @@ final class ZooContracts
                     'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['type' => 'object', 'required' => ['name'], 'properties' => ['name' => ['type' => 'string', 'maxLength' => 5]]]]]],
                     'responses' => ['204' => []],
                 ]]],
+                // A sequence read item by item: `schema` bounds the list,
+                // `itemSchema` describes an item.
+                '/imports' => ['post' => [
+                    'operationId' => 'imports.create',
+                    'requestBody' => ['required' => true, 'content' => ['application/jsonl' => [
+                        'schema' => ['type' => 'array', 'maxItems' => 4],
+                        'itemSchema' => ['type' => 'object', 'required' => ['sku'], 'additionalProperties' => false, 'properties' => [
+                            'sku' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 5],
+                            'stock' => ['type' => 'integer', 'minimum' => 0, 'maximum' => 50],
+                            'meta' => ['type' => 'object', 'properties' => ['note' => ['type' => ['string', 'null'], 'maxLength' => 5]]],
+                        ]],
+                    ]]],
+                    'responses' => ['204' => []],
+                ]],
+                // Texts between record separators, or lines with an array
+                // schema whose first item has one of its own.
+                '/sequences' => ['post' => [
+                    'operationId' => 'sequences.create',
+                    'requestBody' => ['required' => true, 'content' => [
+                        'application/json-seq' => ['itemSchema' => ['type' => ['number', 'boolean', 'string', 'null'], 'maxLength' => 4]],
+                        'application/x-ndjson' => ['schema' => ['type' => 'array', 'minItems' => 1, 'maxItems' => 3, 'prefixItems' => [['type' => 'string', 'enum' => ['v1', 'v2']]], 'items' => ['type' => 'integer']]],
+                    ]],
+                    'responses' => ['204' => []],
+                ]],
+                '/signals' => ['post' => [
+                    'operationId' => 'signals.create',
+                    'requestBody' => ['required' => true, 'content' => ['text/event-stream' => ['itemSchema' => [
+                        'type' => 'object',
+                        'required' => ['event'],
+                        'properties' => [
+                            'event' => ['type' => 'string', 'enum' => ['created', 'deleted']],
+                            'data' => ['type' => 'string', 'maxLength' => 12],
+                            'id' => ['type' => 'string', 'pattern' => '^[a-f0-9]{4}$'],
+                            'retry' => ['type' => 'integer', 'minimum' => 100, 'maximum' => 5000],
+                        ],
+                    ]]]],
+                    'responses' => ['204' => []],
+                ]],
+                // Parts by position: a manifest, a caption, then images.
+                '/bundles' => ['post' => [
+                    'operationId' => 'bundles.create',
+                    'requestBody' => ['required' => true, 'content' => ['multipart/mixed' => [
+                        'schema' => ['type' => 'array', 'minItems' => 2, 'maxItems' => 4, 'prefixItems' => [
+                            ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer'], 'tags' => ['type' => 'object']]],
+                            ['type' => 'integer', 'minimum' => 1, 'maximum' => 9],
+                        ], 'items' => []],
+                        'prefixEncoding' => [['contentType' => 'application/json'], ['contentType' => 'text/plain', 'headers' => ['X-Unit' => ['required' => true, 'schema' => ['type' => 'string', 'enum' => ['px', 'pt']]]]]],
+                        'itemEncoding' => ['contentType' => 'image/png, image/jpeg'],
+                    ]]],
+                    'responses' => ['204' => []],
+                ]],
             ],
         ];
     }

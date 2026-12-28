@@ -272,7 +272,8 @@ Public API:
   `CheckFailed` for built-in check failures.
 - `ResponseCaseArbitrary::forOperation(Operation, int $status): ArbitraryInterface`
   generates valid, corpus-safe response cases `{operationKey, status, headers,
-  body: null|{mediaType, encoding: 'json'|'raw', value}, misuse: null}` for the
+  body: null|{mediaType, encoding: 'json'|'raw'|'sequence', value}|{mediaType,
+  encoding: 'multipart', positional: true, boundary, parts}, misuse: null}` for the
   Response Object the status resolves to (exact -> NXX -> default via
   `Operation::responseFor`); required headers always present, `writeOnly`
   properties left out; `jsonBody(Operation, int)` exposes the response-direction
@@ -347,7 +348,9 @@ Public API:
 `ParameterMap`, `BodyData`, `PartData`, `QueryStringData`, `MisuseData`) has `operationKey`,
 separate path/query/headers/cookies maps,
 an optional JSON-compatible body: `{mediaType, encoding: 'json'|'raw'|'form', value}`
-or `{mediaType, encoding: 'multipart', boundary, parts}` (binary parts use base64), and
+or `{mediaType, encoding: 'multipart', boundary, parts}` (binary parts use base64), or
+`{mediaType, encoding: 'sequence', value: list}` (OAS 3.2: JSON lines, `json-seq`,
+`text/event-stream`; never empty in a request), and
 `misuse: null`; `encoding: 'raw'` carries a `text/plain`/`application/octet-stream`
 body as it is, and the malformed payload of a `json-syntax` negative case.
 An operation with an `in: querystring` parameter (OAS 3.2) adds the optional key
@@ -356,6 +359,13 @@ whole query string as one value, never empty when sent; the key is absent when
 the case leaves the parameter out. Its value misuses have `location:
 'querystring'` and name the broken top-level member, or the parameter when the
 whole value is wrong. Query credentials beside it throw `UnsupportedGeneration`.
+`positional: true` on a multipart body (OAS 3.2) means the parts are items: named by
+position (`"0"`, `"1"`), written without `Content-Disposition`. An event of a stream
+has `data` and optional `event`, `id`, `retry`; a required member of another name is
+refused. Value misuses break the first item of a required sequence when no JSON body
+is declared (`misuse.name`: the item's member or `$`); `json-syntax` for JSON
+sequences only. A refused sequence or positional multipart is skipped beside another
+media type. A `RedactionPolicy` body path applies to every item of a sequence.
 `style: cookie` (OAS 3.2) sends a cookie as it is; a value with a `;`, a control
 character or a space at either end is refused.
 It must contain only JSON-compatible values and never secrets or PSR-7 objects.

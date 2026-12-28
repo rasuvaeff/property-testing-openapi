@@ -78,6 +78,14 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   present is never an empty query (`Internal\QueryStrings`), because PSR-7 and
   the contract both read an empty query as no parameter. A query credential
   beside it is refused — there is nothing to append to one value.
+- Bodies read item by item (OAS 3.2) are `Internal\ListBodies`: whether a media
+  type is one, and the single list schema made of `schema` and `itemSchema`.
+  The rules mirror the contract's `SequentialMedia`, and only for a 3.2
+  document: a 3.0/3.1 one must draw exactly what it drew before. A request
+  never carries an empty sequence. An event goes through
+  `ServerSentEvents::writable()` (constructs) and `isWritable()` plus
+  `SchemaCheck::accepts()` (guards), per item and never per list: a filter over
+  the whole list exhausts as it grows.
 - Keep parameter serialization location-aware. A path value must not escape its
   template segment after percent decoding: `Internal\ParameterSchemas` raises
   `minLength` to 1 on every path string, drops unsafe `enum` members, refuses

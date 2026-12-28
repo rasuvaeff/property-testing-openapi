@@ -46,7 +46,7 @@ final class ResponseMaterializerTest
         yield 'operation key not a string' => [['operationKey' => 1] + $case, 'Response case "operationKey" must be a string'];
         yield 'status not an integer' => [['status' => '204'] + $case, 'Response case "status" must be an integer'];
         yield 'headers not a map' => [['headers' => 'X-A: 1'] + $case, 'Response case "headers" must be a map of header values'];
-        $body = 'Response case "body" must be null or carry a string "mediaType", an "encoding" of "json" or "raw", and a "value"';
+        $body = 'Response case "body" must be null or carry a string "mediaType", an "encoding" of "json", "raw" or "sequence" with a "value", or of "multipart" with "parts" and a "boundary"';
         yield 'body not an array' => [['body' => 'x'] + $case, $body];
         yield 'body without a media type' => [['body' => ['encoding' => 'json', 'value' => 1]] + $case, $body];
         yield 'body with an unknown encoding' => [['body' => ['mediaType' => 'application/json', 'encoding' => 'form', 'value' => 1]] + $case, $body];

@@ -24,7 +24,7 @@ before it reaches a transport.
 
 - PHP 8.3 – 8.6
 - `ext-mbstring`
-- `rasuvaeff/openapi-contract` ^0.20 and `rasuvaeff/property-testing-core` ^1.0
+- `rasuvaeff/openapi-contract` ^0.21 and `rasuvaeff/property-testing-core` ^1.0
 - `psr/http-message`, `psr/http-factory` and `psr/http-server-handler`
   implementations — a PSR-17 factory materializes requests, and `ContractSuite`
   drives a PSR-15 handler in process
@@ -98,6 +98,33 @@ credentials and can therefore be persisted by the property corpus.
 - **`QUERY`** counts as a safe method; a method under `additionalOperations`
   does not and needs `allowUnsafeOperations()`.
 - **`dataValue`** of an Example Object is read like `value`.
+- **Sequences** — `application/jsonl`, `application/x-ndjson`,
+  `application/ndjson`, `application/json-seq`, `*+json-seq` and
+  `text/event-stream`, in requests and responses. The body of the case is
+  `{mediaType, encoding: 'sequence', value}`, where `value` is the list of
+  items; `schema` and `itemSchema` are both kept. A request has at least one
+  item, because the contract reads an empty payload as no body; a response may
+  be empty. An event always has `data`, and only `event`, `id` and `retry`
+  beside it: other optional members are left out, a required one is refused. A
+  body with only a string schema is raw text.
+- **Multipart by position** — a `multipart/*` body other than
+  `multipart/form-data` that has `itemSchema`, or an array schema, or
+  `prefixEncoding`/`itemEncoding` without a schema. The body is
+  `encoding: 'multipart'` with `positional: true`; a part is named by its
+  position (`"0"`, `"1"`), is written without `Content-Disposition`, and always
+  with a `Content-Type`.
+- **`Set-Cookie`** with an array schema is sent one header line per value.
+
+A sequence or a positional multipart body whose schema is refused is skipped
+beside another media type and listed by `OperationCoverage`; it refuses the
+operation only when it is all there is.
+
+The value misuses (`type`, `enum`, `const`, `boundary`, `length`, `format`,
+`pattern`) break the first item of a sequence when the request requires the
+body and no JSON body is declared; `misuse.name` is the member of the item, or
+`$` for the whole item. `json-syntax` is built for JSON sequences only. The
+items after a `prefixItems`, positional parts, `additional-properties` and
+`media-type` are not covered.
 
 Query credentials cannot be combined with a `querystring` parameter: anything
 appended to it becomes a part of its value, so `materialize()` throws
@@ -503,7 +530,8 @@ cookies, and dot-separated JSON body paths, on top of a default header set
 against the case's own headers. Cookie parameters are named one by one in
 the policy, so the rest of the rendered `Cookie` line stays readable. For a
 `querystring` parameter `queryParameters` takes the parameter's own name, which
-hides the whole value, or the names of its top-level members. Body previews are byte-bounded and never cut a UTF-8 sequence
+hides the whole value, or the names of its top-level members. A body path is
+applied to every item of a sequence. Body previews are byte-bounded and never cut a UTF-8 sequence
 in half.
 
 `redaction()` configures the policy once for the suite: it is what

@@ -11,15 +11,18 @@ use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\AnyValue;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\FormBodies;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\ListBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\PositionalMultipart;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Presence;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Probe;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RawBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
 
 /**
@@ -53,12 +56,18 @@ final readonly class RequestCaseArbitrary
 
     private MultipartBodies $multiparts;
 
+    private SequenceBodies $sequences;
+
+    private PositionalMultipart $positional;
+
     private QueryStrings $queryStrings;
 
     public function __construct()
     {
         $this->forms = new FormBodies();
         $this->multiparts = new MultipartBodies();
+        $this->sequences = new SequenceBodies(SchemaDirection::Request);
+        $this->positional = new PositionalMultipart(SchemaDirection::Request);
         $this->queryStrings = new QueryStrings();
         $this->schemas = new SchemaArbitraryCompiler();
         $this->bodySchemas = new SchemaArbitraryCompiler(direction: SchemaDirection::Request);
@@ -203,18 +212,13 @@ final readonly class RequestCaseArbitrary
         $skipped = [];
         foreach ($content as $mediaType => $definition) {
             $normalized = MediaType::normalize($mediaType);
-            if (RawBodies::carries($mediaType)) {
-                $schema = $definition['schema'] ?? [];
-                if ($schema === true) {
-                    $schema = [];
-                }
-                if (!is_array($schema)) {
+            if ($this->isSkippable($mediaType, $definition, $operation->dialect)) {
+                if (($definition['schema'] ?? null) === false) {
                     continue;
                 }
 
                 try {
-                    /** @var array<string, mixed> $schema */
-                    RawBodies::arbitrary($mediaType, $this->requestSchemas->effective($schema), $this->bodySchemas);
+                    $this->skippableBody($mediaType, $definition, $operation->dialect);
                 } catch (UnsupportedGeneration $refusal) {
                     $skipped[$mediaType] = $refusal->getMessage();
                 }
@@ -257,14 +261,15 @@ final readonly class RequestCaseArbitrary
             $schema = $this->requestSchemas->effective($schema);
 
             /** @var array<string, mixed> $definition */
-            if (RawBodies::carries($mediaType)) {
+            if ($this->isSkippable($mediaType, $definition, $operation->dialect)) {
                 // A body sent as it is (`text/plain`, `application/octet-stream`)
                 // is drawn beside every other media type the operation offers
                 // (#170). One whose schema is not a string schema is skipped
                 // there, as an unrecognised media type is, and refuses the
-                // operation only when nothing else can be generated.
+                // operation only when nothing else can be generated. So is a
+                // body OAS 3.2 reads item by item.
                 try {
-                    $bodies[] = [1, RawBodies::arbitrary($mediaType, $schema, $this->bodySchemas)];
+                    $bodies[] = [1, $this->skippableBody($mediaType, $definition, $operation->dialect)];
                 } catch (UnsupportedGeneration $refusal) {
                     $rawRefusal ??= $refusal->inOperation($operation->key, sprintf('request body "%s"', $mediaType));
                 }
@@ -302,6 +307,37 @@ final readonly class RequestCaseArbitrary
         // wrapping it and reading the shape back — which is what dropped
         // multipart, the one encoding that carries parts instead of a value.
         return Gen::nullable($body);
+    }
+
+    /**
+     * Whether a refusal of the media type skips it beside another one.
+     *
+     * @param array<array-key, mixed> $definition
+     */
+    private function isSkippable(string $mediaType, array $definition, SchemaDialect $dialect): bool
+    {
+        return RawBodies::carries($mediaType)
+            || ListBodies::isSequence($mediaType, $definition, $dialect)
+            || ListBodies::isSequenceText($mediaType, $definition, $dialect)
+            || ListBodies::isPositional($mediaType, $definition, $dialect);
+    }
+
+    /**
+     * @param array<array-key, mixed> $definition
+     * @return ArbitraryInterface<mixed>
+     */
+    private function skippableBody(string $mediaType, array $definition, SchemaDialect $dialect): ArbitraryInterface
+    {
+        if (ListBodies::isSequence($mediaType, $definition, $dialect)) {
+            return $this->sequences->arbitrary($mediaType, $definition);
+        }
+        if (ListBodies::isPositional($mediaType, $definition, $dialect)) {
+            return $this->positional->arbitrary($mediaType, $definition, $dialect);
+        }
+        /** @var array<string, mixed> $schema */
+        $schema = is_array($definition['schema'] ?? null) ? $definition['schema'] : [];
+
+        return RawBodies::arbitrary($mediaType, $this->requestSchemas->effective($schema), $this->bodySchemas);
     }
 
     /**

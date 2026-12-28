@@ -7,7 +7,9 @@ namespace Rasuvaeff\PropertyTesting\OpenApi;
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ConstructibleCategories;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ItemTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ResponseTargets;
 
 /**
@@ -164,7 +166,7 @@ final readonly class NegativeResponseCaseArbitrary
                 'kind' => 'json-syntax',
                 'location' => 'body',
                 'find' => function () use ($operation, $status): array {
-                    $this->targets->requireJsonBody($operation, $status, 'malformed JSON case');
+                    $this->targets->jsonSyntax($operation, $status);
 
                     return ['body'];
                 },
@@ -311,7 +313,7 @@ final readonly class NegativeResponseCaseArbitrary
     /** @return ArbitraryInterface<ResponseCaseData> */
     public function malformedJsonForOperation(Operation $operation, int $status): ArbitraryInterface
     {
-        $mediaType = $this->targets->requireJsonBody($operation, $status, 'malformed JSON case')['mediaType'];
+        $mediaType = $this->targets->jsonSyntax($operation, $status);
 
         return $this->mutate($operation, $status, static function (array $case) use ($mediaType): array {
             $case['body'] = ['mediaType' => $mediaType, 'encoding' => 'raw', 'value' => '{"malformed":'];
@@ -328,6 +330,10 @@ final readonly class NegativeResponseCaseArbitrary
     private function witness(Operation $operation, int $status, string $kind): ArbitraryInterface
     {
         $targets = $this->targets->bodyWitness($operation, $status, $kind);
+        $sequence = $this->targets->sequenceBody($operation, $status);
+        if ($sequence !== null) {
+            return $this->itemWitness($operation, $status, $kind, $sequence['mediaType'], $targets);
+        }
 
         // The valid case is drawn first and the target second, so a case
         // carries the same body its seed produces on its own (#99).
@@ -358,6 +364,40 @@ final readonly class NegativeResponseCaseArbitrary
     }
 
     /**
+     * The same misuse inside the first item of a sequence body (OAS 3.2),
+     * built on the valid cases whose sequence has one.
+     *
+     * @param non-empty-string $kind
+     * @param non-empty-list<array{name: string, invalid: Witness}> $targets
+     * @return ArbitraryInterface<ResponseCaseData>
+     */
+    private function itemWitness(Operation $operation, int $status, string $kind, string $mediaType, array $targets): ArbitraryInterface
+    {
+        $name = $targets[0]['name'];
+        $drawn = Gen::record([
+            'case' => Gen::filter($this->valid->forOperation($operation, $status), static fn(array $case): bool => ItemTargets::admits($case['body'] ?? null, $mediaType, $name)),
+            'target' => Gen::elements($targets),
+        ]);
+
+        /** @var ArbitraryInterface<ResponseCaseData> $mutated */
+        $mutated = Gen::map($drawn, static function (array $draw) use ($kind): array {
+            /** @var array{case: ResponseCaseData, target: array{name: string, invalid: Witness}} $draw */
+            $case = $draw['case'];
+            $target = $draw['target'];
+            $body = $case['body'];
+            if ($body === null) {
+                throw new \LogicException('Sequence response body expected for an item misuse');
+            }
+            $case['body'] = array_replace($body, ['value' => ItemTargets::written(CaseMaps::arrayOf($body['value'] ?? null), $target['name'], $target['invalid'])]);
+            $case['misuse'] = ['kind' => $kind, 'location' => 'body', 'name' => $target['name']];
+
+            return $case;
+        });
+
+        return $mutated;
+    }
+
+    /**
      * @param non-empty-string $kind
      * @param \Closure(array<string, mixed>): mixed $mutation
      * @return ArbitraryInterface<ResponseCaseData>
@@ -382,11 +422,12 @@ final readonly class NegativeResponseCaseArbitrary
         if ($body === null) {
             throw new \LogicException('JSON response body expected for a body misuse');
         }
-        if (!$root && (!is_array($body['value']) || (array_is_list($body['value']) && $body['value'] !== []))) {
+        $value = CaseMaps::arrayOf($body['value'] ?? null);
+        if (!$root && (!is_array($body['value'] ?? null) || (array_is_list($value) && $value !== []))) {
             throw new \LogicException('JSON object response body expected for a property misuse');
         }
         /** @var array<string, mixed> $input */
-        $input = $root || !is_array($body['value']) ? [] : $body['value'];
+        $input = $root ? [] : $value;
         $case['body'] = array_merge($body, ['value' => $mutation($input)]);
         $case['misuse'] = ['kind' => $kind, 'location' => 'body', 'name' => $name];
 

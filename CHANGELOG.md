@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+Streams and multipart bodies of OpenAPI 3.2, on `openapi-contract` ^0.21.
+
+- **Added:** request and response bodies of `application/jsonl`,
+  `application/x-ndjson`, `application/ndjson`, `application/json-seq`,
+  `*+json-seq` and `text/event-stream` in an OpenAPI 3.2 document, from
+  `schema` and `itemSchema`. The body of the case is `encoding: 'sequence'`
+  with the list of items. Document examples and `RedactionPolicy` body paths
+  work for them too.
+- **Added:** multipart bodies read by position (`itemSchema`, an array schema,
+  `prefixEncoding`, `itemEncoding`) in requests and responses. The body of the
+  case carries `positional: true`.
+- **Added:** the value misuses and `json-syntax` in the first item of a
+  sequence.
+- **Changed:** a case body has two new shapes, `encoding: 'sequence'` and, in a
+  response, `encoding: 'multipart'`. Code that matches on `encoding`
+  exhaustively has to handle them.
+- **Changed:** an operation of an OpenAPI 3.2 document that declares such a
+  body beside another one now draws both, so its cases differ from 0.25.0 under
+  the same seed. OpenAPI 3.0 and 3.1 documents draw what they drew.
+- **Fixed:** a `Set-Cookie` response header with an array schema is sent one
+  line per value in an OpenAPI 3.2 document, not joined with commas.
+- **Fixed:** a required part header whose schema is `false` refuses an OpenAPI
+  3.2 body instead of being sent without a judgement.
+
 ## 0.25.0 — 2026-12-27
 
 OpenAPI 3.2 requests, on `openapi-contract` ^0.20.

@@ -9,6 +9,7 @@ use Rasuvaeff\OpenApiContract\Contract;
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\PropertyTesting\OpenApi\Credentials;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSerializer;
 use Rasuvaeff\PropertyTesting\OpenApi\InvalidCase;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestCaseArbitrary;
@@ -25,6 +26,7 @@ use Testo\Test;
 
 #[Test]
 #[Covers(RequestMaterializer::class)]
+#[Covers(MultipartWriter::class)]
 #[Covers(CaseMaps::class)]
 #[Covers(ParameterSerializer::class)]
 final class RequestMaterializerTest
