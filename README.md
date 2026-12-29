@@ -41,6 +41,117 @@ The package needs a PSR-17 implementation; the examples use
 `nyholm/psr7` (`composer require --dev nyholm/psr7`) and its
 `Psr17Factory`, any other works the same.
 
+## Quick Start
+
+A document, the application's PSR-15 handler and one PHPUnit test:
+
+```bash
+composer require --dev rasuvaeff/property-testing-openapi phpunit/phpunit nyholm/psr7
+```
+
+`openapi.json`:
+
+```json
+{
+    "openapi": "3.1.0",
+    "info": {"title": "Pets", "version": "1.0.0"},
+    "paths": {
+        "/pets/{id}": {
+            "get": {
+                "operationId": "pets.get",
+                "parameters": [
+                    {"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A pet",
+                        "content": {"application/json": {"schema": {
+                            "type": "object",
+                            "required": ["id", "name"],
+                            "properties": {"id": {"type": "integer"}, "name": {"type": "string"}}
+                        }}}
+                    },
+                    "400": {"description": "Not a pet id"}
+                }
+            }
+        }
+    }
+}
+```
+
+`tests/ApiContractTest.php`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Nyholm\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Rasuvaeff\OpenApiContract\Contract;
+use Rasuvaeff\PropertyTesting\OpenApi\ContractSuite;
+use Rasuvaeff\PropertyTesting\OpenApi\OpenApiOperations;
+use Rasuvaeff\PropertyTesting\OpenApi\OperationProperty;
+use Rasuvaeff\PropertyTesting\OpenApi\Psr15Transport;
+
+final class ApiContractTest extends TestCase
+{
+    #[DataProvider('operations')]
+    #[DoesNotPerformAssertions]
+    public function testOperationConforms(string $operationKey): void
+    {
+        OperationProperty::check(self::suite(), $operationKey, runs: 100);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function operations(): iterable
+    {
+        return OpenApiOperations::keys(self::suite());
+    }
+
+    private static function suite(): ContractSuite
+    {
+        // Your application: any PSR-15 request handler.
+        $application = new class implements RequestHandlerInterface {
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                $id = basename($request->getUri()->getPath());
+                if (preg_match('/^[1-9][0-9]*\z/', $id) !== 1) {
+                    return new Response(400);
+                }
+
+                return new Response(200, ['Content-Type' => 'application/json'], '{"id":' . $id . ',"name":"Rex"}');
+            }
+        };
+        $psr17 = new Psr17Factory();
+
+        return ContractSuite::fromContract(Contract::fromFile(__DIR__ . '/../openapi.json'), $psr17, $psr17)
+            ->allSafeOperations()
+            ->transport(new Psr15Transport($application, $psr17));
+    }
+}
+```
+
+```bash
+vendor/bin/phpunit tests
+```
+
+Every safe operation of the document becomes a test of 100 generated requests:
+valid ones must get a documented response, and invalid ones must not end in a
+server error. Answer `"name":null` instead of `"Rex"` and the test fails with
+the smallest request that shows it, the violated schema keyword and a `curl`
+command. `POST` and the other unsafe methods need `allowUnsafeOperations()`.
+
+An operation the generator cannot build requests for is refused with the
+reason; `generationCoverage()` lists every such operation before the run
+([Generation coverage](#generation-coverage)).
+
 ## Generate And Materialize
 
 ```php
@@ -349,7 +460,8 @@ compiling (`Unsupported OpenAPI schema generation for operation "pets.list",
 query parameter "limit": minLength exceeds maxLength`). The refusal is raised
 by `forOperation()`, never by a later draw: a part media type the generator
 cannot write, a part `Content-Type` or header no HTTP field can carry, a
-parameter nesting an object or a list, and a response header declared as an
+parameter nesting an object or a list, a `deepObject` parameter whose schema
+is not an object, and a response header declared as an
 object are all known from the document.
 
 ### Exceptions
@@ -791,7 +903,8 @@ separate outcome. `skipped` lists, per operation, what `OperationProperty`
 did not exercise and why — a negative phase with no constructible category,
 a request media type the generator does not draw
 (`ContractSuite::skippedMediaTypes()`) — and a report with a skip is not
-complete.
+complete. `reasons` says why the generator refuses an uncovered operation; one
+without a reason can be generated and was simply never run.
 
 The gate is opt-in: `assertComplete()` throws `CoverageIncomplete` (report
 attached in `$report`) when a selected operation never ran a trial or

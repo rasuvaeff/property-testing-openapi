@@ -41,6 +41,118 @@ composer require --dev rasuvaeff/property-testing-openapi
 (`composer require --dev nyholm/psr7`) и его `Psr17Factory`, любая другая
 работает так же.
 
+## Быстрый старт
+
+Документ, PSR-15 handler приложения и один тест PHPUnit:
+
+```bash
+composer require --dev rasuvaeff/property-testing-openapi phpunit/phpunit nyholm/psr7
+```
+
+`openapi.json`:
+
+```json
+{
+    "openapi": "3.1.0",
+    "info": {"title": "Pets", "version": "1.0.0"},
+    "paths": {
+        "/pets/{id}": {
+            "get": {
+                "operationId": "pets.get",
+                "parameters": [
+                    {"name": "id", "in": "path", "required": true, "schema": {"type": "integer", "minimum": 1}}
+                ],
+                "responses": {
+                    "200": {
+                        "description": "A pet",
+                        "content": {"application/json": {"schema": {
+                            "type": "object",
+                            "required": ["id", "name"],
+                            "properties": {"id": {"type": "integer"}, "name": {"type": "string"}}
+                        }}}
+                    },
+                    "400": {"description": "Not a pet id"}
+                }
+            }
+        }
+    }
+}
+```
+
+`tests/ApiContractTest.php`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+use Nyholm\Psr7\Factory\Psr17Factory;
+use Nyholm\Psr7\Response;
+use PHPUnit\Framework\Attributes\DataProvider;
+use PHPUnit\Framework\Attributes\DoesNotPerformAssertions;
+use PHPUnit\Framework\TestCase;
+use Psr\Http\Message\ResponseInterface;
+use Psr\Http\Message\ServerRequestInterface;
+use Psr\Http\Server\RequestHandlerInterface;
+use Rasuvaeff\OpenApiContract\Contract;
+use Rasuvaeff\PropertyTesting\OpenApi\ContractSuite;
+use Rasuvaeff\PropertyTesting\OpenApi\OpenApiOperations;
+use Rasuvaeff\PropertyTesting\OpenApi\OperationProperty;
+use Rasuvaeff\PropertyTesting\OpenApi\Psr15Transport;
+
+final class ApiContractTest extends TestCase
+{
+    #[DataProvider('operations')]
+    #[DoesNotPerformAssertions]
+    public function testOperationConforms(string $operationKey): void
+    {
+        OperationProperty::check(self::suite(), $operationKey, runs: 100);
+    }
+
+    /** @return iterable<string, array{string}> */
+    public static function operations(): iterable
+    {
+        return OpenApiOperations::keys(self::suite());
+    }
+
+    private static function suite(): ContractSuite
+    {
+        // Your application: any PSR-15 request handler.
+        $application = new class implements RequestHandlerInterface {
+            public function handle(ServerRequestInterface $request): ResponseInterface
+            {
+                $id = basename($request->getUri()->getPath());
+                if (preg_match('/^[1-9][0-9]*\z/', $id) !== 1) {
+                    return new Response(400);
+                }
+
+                return new Response(200, ['Content-Type' => 'application/json'], '{"id":' . $id . ',"name":"Rex"}');
+            }
+        };
+        $psr17 = new Psr17Factory();
+
+        return ContractSuite::fromContract(Contract::fromFile(__DIR__ . '/../openapi.json'), $psr17, $psr17)
+            ->allSafeOperations()
+            ->transport(new Psr15Transport($application, $psr17));
+    }
+}
+```
+
+```bash
+vendor/bin/phpunit tests
+```
+
+Каждая безопасная операция документа становится тестом на 100 сгенерированных
+запросов: верные обязаны получить описанный ответ, а неверные не должны
+заканчиваться ошибкой сервера. Верните `"name":null` вместо `"Rex"`, и тест
+упадёт с наименьшим запросом, на котором это видно, нарушенным ключевым словом
+схемы и командой `curl`. Для `POST` и других небезопасных методов нужен
+`allowUnsafeOperations()`.
+
+Операция, для которой запрос построить нельзя, отклоняется с указанием
+причины; `generationCoverage()` перечисляет такие операции до прогона
+([Покрытие генерации](#покрытие-генерации)).
+
 ## Генерация и materialization
 
 ```php
@@ -357,7 +469,8 @@ body пропускается, как нераспознанный медиат�
 parameter "limit": minLength exceeds maxLength`). Отказ бросает
 `forOperation()`, а не последующий draw: media type части, которую генератор
 не умеет записать, `Content-Type` или заголовок части, которые не несёт ни
-одно HTTP-поле, параметр с вложенным объектом или списком и заголовок ответа,
+одно HTTP-поле, параметр с вложенным объектом или списком, параметр
+`deepObject`, схема которого не объект, и заголовок ответа,
 объявленный объектом, известны из документа.
 
 ### Исключения
@@ -796,7 +909,9 @@ fixture.
 перечисляет по операциям, что `OperationProperty` не выполнил и почему, —
 негативную фазу без конструируемой категории, media type запроса, который
 генератор не рисует (`ContractSuite::skippedMediaTypes()`), — и отчёт с
-пропуском не считается полным.
+пропуском не считается полным. `reasons` говорит,
+почему генератор отклоняет непокрытую операцию; операцию без причины построить
+можно, её просто не запускали.
 
 Gate — opt-in: `assertComplete()` бросает `CoverageIncomplete` (отчёт лежит в
 `$report`), если выбранная операция ни разу не выполнила trial или пропустила
