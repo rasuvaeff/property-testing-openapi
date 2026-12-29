@@ -9,6 +9,7 @@
     <testsuites>
         <testsuite name="PhpUnitParity">
             <directory>tests/PhpUnit</directory>
+            <directory>examples/quick-start/tests</directory>
         </testsuite>
     </testsuites>
 </phpunit>

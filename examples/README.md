@@ -9,6 +9,7 @@
 | `document-examples.php` | The document's `example`/`examples` running as the deterministic example phase of `OperationProperty` — a point fault the document describes, found by name before any random trial | No |
 | `response-cases.php` | A contract-valid provider response and a provably invalid one (`enum` misuse) for the same operation, accepted and rejected by the core validator — the harness for testing an API client without live traffic | No |
 | `suite-check.php` | `ContractSuite` against an in-process PSR-15 handler: valid trials conform without a 5xx, a constructive negative case is rejected without a 5xx, and the `afterRequest` hook counts one state reset per request | No |
+| `quick-start/` | The README quick start as a project: a document, a PSR-15 handler and one PHPUnit test; `composer test:phpunit` runs it | No |
 | `coverage-report.php` | `OperationCoverage` on a suite with two selected operations where only one runs, the JSON coverage report, and the opt-in `assertComplete()` gate naming the operation that never ran a trial | No |
 
 No script needs a server: the only transport any of them uses is in-process.

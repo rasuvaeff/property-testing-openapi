@@ -435,6 +435,18 @@ A document this package builds only to prove a refusal must not go through
 one by signature, and that is the only path such a shape can still travel in
 production.
 
+- **A budget of the generator is not a fact of the document.**
+  `MAX_COLLECTION_SIZE` bounds what is added to a value, never the members a
+  schema declares: as `maxProperties` it refused real response objects under a
+  wrong reason.
+- **`JsonBodyEncoder` picks a union branch by the value, not by order.** The
+  encoder does not know which branch a value was drawn from; member names,
+  `required` and literals tell. Take the first branch and an empty object of
+  another one goes out as `[]`.
+- **Check a generator change on real documents.** The zoo has none of the
+  shapes in `tests/LargeDocumentShapesTest.php`; they came from the published
+  GitHub and Stripe documents.
+
 ## When you finish
 
 Run `composer build`, `composer rector`, and `git diff --check`. Run mutation

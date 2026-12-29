@@ -267,7 +267,12 @@ final readonly class ContainerArbitraries
             $requiredNames[$name] = true;
         }
         [$shape, $reserved, $requiredNames] = $this->declaredMembers($properties, $patterns, $propertyNames, $requiredNames, $excluded);
-        if (count($requiredNames) > $maxProperties) {
+        // The generation budget bounds what the generator adds, not what the
+        // document declares: as a cap on declared members it refused an object
+        // with more required ones than that, and never drew the optionals past
+        // it.
+        $declaredMaximum = $this->facts->nonNegativeInt($schema, 'maxProperties', PHP_INT_MAX);
+        if (count($requiredNames) > $declaredMaximum) {
             throw UnsupportedGeneration::forSchema('required properties exceed maxProperties');
         }
 
@@ -288,7 +293,7 @@ final readonly class ContainerArbitraries
         /** @var ArbitraryInterface<array<string, mixed>> $base */
         $base = $shape === []
             ? Gen::constant(value: [])
-            : Gen::map(Gen::record($shape), static function (array $values) use ($requiredNames, $declaredFloor, $maxProperties): array {
+            : Gen::map(Gen::record($shape), static function (array $values) use ($requiredNames, $declaredFloor, $declaredMaximum): array {
                 /** @var array<string, mixed> $typed */
                 $typed = [];
                 foreach (array_keys($values) as $name) {
@@ -298,7 +303,7 @@ final readonly class ContainerArbitraries
                     $typed = array_replace($typed, [$name => $values[$name]]);
                 }
 
-                return self::objectValues($typed, $requiredNames, $declaredFloor, $maxProperties);
+                return self::objectValues($typed, $requiredNames, $declaredFloor, $declaredMaximum);
             });
 
         // An explicit `additionalProperties` schema is a member shape of its

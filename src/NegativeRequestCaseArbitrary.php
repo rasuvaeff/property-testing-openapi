@@ -200,7 +200,7 @@ final readonly class NegativeRequestCaseArbitrary
             $case['misuse'] = ['kind' => 'additional-properties', 'location' => 'body', 'name' => $name];
 
             return $case;
-        });
+        }, withMembers: true);
     }
 
     /**
@@ -386,7 +386,7 @@ final readonly class NegativeRequestCaseArbitrary
             return $this->itemWitness($operation, $kind, $mediaType, $found['targets']);
         }
 
-        return $this->overTargets($this->jsonCases($operation, $mediaType), $found['targets'], static function (array $target) use ($kind): \Closure {
+        return $this->overTargets($this->jsonCases($operation, $mediaType, withMembers: $this->namesMember($found['targets'])), $found['targets'], static function (array $target) use ($kind): \Closure {
             /** @var array{name: string, invalid: Witness} $target */
             $name = $target['name'];
             $invalid = $target['invalid'];
@@ -797,27 +797,35 @@ final readonly class NegativeRequestCaseArbitrary
      * @param \Closure(CaseData): CaseData $mutation
      * @return ArbitraryInterface<CaseData>
      */
-    private function mutateJsonBody(Operation $operation, string $mediaType, \Closure $mutation): ArbitraryInterface
+    private function mutateJsonBody(Operation $operation, string $mediaType, \Closure $mutation, bool $withMembers = false): ArbitraryInterface
     {
         /** @var ArbitraryInterface<CaseData> $mutated */
-        $mutated = Gen::map($this->jsonCases($operation, $mediaType), $mutation);
+        $mutated = Gen::map($this->jsonCases($operation, $mediaType, $withMembers), $mutation);
 
         return $mutated;
     }
 
+    /** @param list<array{name: string, ...}> $targets */
+    private function namesMember(array $targets): bool
+    {
+        return array_filter($targets, static fn(array $target): bool => $target['name'] !== JsonBodyWitness::ROOT) !== [];
+    }
+
     /**
-     * The valid cases of this operation that carry one JSON media type.
+     * The valid cases of this operation that carry one JSON media type, and
+     * an object under it when the misuse is written into a member.
      *
      * @param non-empty-string $mediaType
      * @return ArbitraryInterface<CaseData>
      */
-    private function jsonCases(Operation $operation, string $mediaType): ArbitraryInterface
+    private function jsonCases(Operation $operation, string $mediaType, bool $withMembers = false): ArbitraryInterface
     {
-        $carriesJson = static function (array $case) use ($mediaType): bool {
+        $carriesJson = static function (array $case) use ($mediaType, $withMembers): bool {
             /** @var CaseData $case */
             $body = $case['body'];
 
-            return $body !== null && $body['encoding'] === 'json' && $body['mediaType'] === $mediaType;
+            return $body !== null && $body['encoding'] === 'json' && $body['mediaType'] === $mediaType
+                && (!$withMembers || CaseMaps::isMap($body['value'] ?? null));
         };
 
         return Gen::filter($this->valid->forOperation($operation), $carriesJson);

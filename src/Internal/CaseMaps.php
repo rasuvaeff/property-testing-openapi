@@ -64,6 +64,15 @@ final readonly class CaseMaps
     }
 
     /**
+     * Whether the value can be a JSON object: a member misuse needs one, and
+     * a `nullable` body is drawn as `null` too.
+     */
+    public static function isMap(mixed $value): bool
+    {
+        return is_array($value) && ($value === [] || !array_is_list($value));
+    }
+
+    /**
      * The value where it is an array, and an empty one otherwise.
      *
      * @return array<array-key, mixed>

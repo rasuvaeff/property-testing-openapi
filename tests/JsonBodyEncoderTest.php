@@ -112,6 +112,55 @@ final class JsonBodyEncoderTest
             ['type' => 'array', 'items' => true],
             '[[]]',
         ];
+        // Which branch of a union a map or a list came from is told by its
+        // member names and its literal members.
+        $first = ['type' => 'object', 'required' => ['kind'], 'additionalProperties' => false, 'properties' => ['kind' => ['enum' => ['a']]]];
+        $second = ['type' => 'object', 'required' => ['kind', 'list'], 'properties' => ['kind' => ['const' => 'b'], 'list' => ['type' => 'array', 'items' => ['type' => 'object']], 'o' => ['type' => 'object']]];
+        yield 'the branch a map fits, not the first one' => [
+            ['kind' => 'b', 'list' => [[]]],
+            ['oneOf' => [$first, $second]],
+            '{"kind":"b","list":[{}]}',
+        ];
+        yield 'an undeclared member rules a closed branch out' => [
+            ['kind' => 'a', 'o' => []],
+            ['oneOf' => [$first, ['type' => 'object', 'properties' => ['o' => ['type' => 'object']]]]],
+            '{"kind":"a","o":{}}',
+        ];
+        yield 'a missing required member rules a branch out' => [
+            ['o' => []],
+            ['anyOf' => [['type' => 'object', 'required' => ['x']], ['type' => 'object', 'properties' => ['o' => ['type' => 'object']]]]],
+            '{"o":{}}',
+        ];
+        yield 'a literal of another branch rules it out' => [
+            ['kind' => 'b', 'o' => []],
+            ['anyOf' => [['type' => 'object', 'properties' => ['kind' => ['enum' => ['a']]]], ['type' => 'object', 'properties' => ['kind' => ['const' => 'b'], 'o' => ['type' => 'object']]]]],
+            '{"kind":"b","o":{}}',
+        ];
+        yield 'the first branch when none fits' => [
+            ['kind' => 'c', 'o' => []],
+            ['oneOf' => [['properties' => ['kind' => ['const' => 'a'], 'o' => ['type' => 'object']]], ['properties' => ['kind' => ['const' => 'b']]]]],
+            '{"kind":"c","o":{}}',
+        ];
+        yield 'the list whose items the maps fit' => [
+            [['repo' => []]],
+            ['anyOf' => [['type' => 'array', 'items' => ['type' => 'object', 'required' => ['at']]], ['type' => 'array', 'items' => ['$ref' => '#/$defs/Repo']]], '$defs' => ['Repo' => ['type' => 'object', 'properties' => ['repo' => ['type' => 'object']]]]],
+            '[{"repo":{}}]',
+        ];
+        yield 'the first list when none fits' => [
+            [['repo' => []]],
+            ['anyOf' => [['type' => 'array', 'items' => ['type' => 'object', 'required' => ['at'], 'properties' => ['repo' => ['type' => 'object']]]], ['type' => 'array', 'items' => ['type' => 'object', 'required' => ['x']]]]],
+            '[{"repo":{}}]',
+        ];
+        yield 'a list of scalars is not told apart by its items' => [
+            ['a'],
+            ['anyOf' => [['type' => 'array', 'items' => ['type' => 'object', 'required' => ['at']]], ['type' => 'array']]],
+            '["a"]',
+        ];
+        yield 'a reference in allOf' => [
+            ['o' => []],
+            ['allOf' => [['$ref' => '#/$defs/Base'], ['type' => 'object']], '$defs' => ['Base' => ['properties' => ['o' => ['type' => 'object']]]]],
+            '{"o":{}}',
+        ];
         yield 'a boolean prefix item carries no shape' => [
             [[], []],
             ['type' => 'array', 'prefixItems' => [true], 'items' => ['type' => 'object']],

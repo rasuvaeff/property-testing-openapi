@@ -55,20 +55,27 @@ final class OperationCoverage
      * operations, sorted ascending per operation.
      *
      * @param list<string> $selected
+     * @param \Closure(string): (null|string)|null $refusal why an uncovered
+     *        operation cannot be generated, asked for those only
      */
-    public function report(array $selected): CoverageReport
+    public function report(array $selected, ?\Closure $refusal = null): CoverageReport
     {
         $selected = array_values(array_unique($selected));
         $covered = [];
         $uncovered = [];
         $statuses = [];
         $skipped = [];
+        $reasons = [];
         foreach ($selected as $key) {
             if (isset($this->skipped[$key])) {
                 $skipped[$key] = $this->skipped[$key];
             }
             if (!isset($this->statuses[$key])) {
                 $uncovered[] = $key;
+                $reason = $refusal instanceof \Closure ? $refusal($key) : null;
+                if ($reason !== null) {
+                    $reasons[$key] = $reason;
+                }
 
                 continue;
             }
@@ -78,6 +85,6 @@ final class OperationCoverage
             $statuses[$key] = $observed;
         }
 
-        return new CoverageReport(selected: $selected, covered: $covered, uncovered: $uncovered, statuses: $statuses, skipped: $skipped);
+        return new CoverageReport(selected: $selected, covered: $covered, uncovered: $uncovered, statuses: $statuses, skipped: $skipped, reasons: $reasons);
     }
 }

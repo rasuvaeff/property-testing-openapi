@@ -337,11 +337,12 @@ Public API:
   `operationKeys()`; throws `SuiteConfigurationError` without a record.
 - `CoverageReport` (readonly): `selected`, `covered`, `uncovered` (selection
   order), `statuses: array<string, array<int, positive-int>>` (sorted, only
-  selected operations), `skipped: array<string, array<string, string>>`
+  selected operations), `reasons: array<string, string>` (why the
+  generator refuses an uncovered operation), `skipped: array<string, array<string, string>>`
   (part => reason; any skip makes the report incomplete), `isComplete()`,
   `assertComplete()` (opt-in gate,
   throws `CoverageIncomplete` with `$report`), `toArray()`, `toJson()`
-  (stable, `statuses` and `skipped` always JSON objects). Statuses are diagnostics, not a
+  (stable, `statuses`, `skipped` and `reasons` always JSON objects). Statuses are diagnostics, not a
   gate. Merge per-process reports outside the package.
 
 `CaseData` (`@psalm-import-type CaseData from ContractSuite`; parts

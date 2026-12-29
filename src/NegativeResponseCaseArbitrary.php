@@ -338,7 +338,7 @@ final readonly class NegativeResponseCaseArbitrary
         // The valid case is drawn first and the target second, so a case
         // carries the same body its seed produces on its own (#99).
         $drawn = Gen::record([
-            'case' => $this->jsonCases($operation, $status),
+            'case' => $this->jsonCases($operation, $status, withMembers: array_filter($targets, static fn(array $target): bool => $target['name'] !== '$') !== []),
             'target' => Gen::elements($targets),
         ]);
 
@@ -404,7 +404,7 @@ final readonly class NegativeResponseCaseArbitrary
      */
     private function mutateBody(Operation $operation, int $status, string $kind, string $name, \Closure $mutation, bool $root = false): ArbitraryInterface
     {
-        return $this->mutate($operation, $status, mutation: fn(array $case): array => $this->writeBody($case, $kind, $name, $mutation, $root), json: true);
+        return $this->mutate($operation, $status, mutation: fn(array $case): array => $this->writeBody($case, $kind, $name, $mutation, $root), json: true, withMembers: !$root);
     }
 
     /**
@@ -438,10 +438,10 @@ final readonly class NegativeResponseCaseArbitrary
      * @param \Closure(ResponseCaseData): ResponseCaseData $mutation
      * @return ArbitraryInterface<ResponseCaseData>
      */
-    private function mutate(Operation $operation, int $status, \Closure $mutation, bool $json = false): ArbitraryInterface
+    private function mutate(Operation $operation, int $status, \Closure $mutation, bool $json = false, bool $withMembers = false): ArbitraryInterface
     {
         /** @var ArbitraryInterface<ResponseCaseData> $mutated */
-        $mutated = Gen::map($json ? $this->jsonCases($operation, $status) : $this->valid->forOperation($operation, $status), $mutation);
+        $mutated = Gen::map($json ? $this->jsonCases($operation, $status, $withMembers) : $this->valid->forOperation($operation, $status), $mutation);
 
         return $mutated;
     }
@@ -454,13 +454,14 @@ final readonly class NegativeResponseCaseArbitrary
      *
      * @return ArbitraryInterface<ResponseCaseData>
      */
-    private function jsonCases(Operation $operation, int $status): ArbitraryInterface
+    private function jsonCases(Operation $operation, int $status, bool $withMembers = false): ArbitraryInterface
     {
         /** @var ArbitraryInterface<ResponseCaseData> $json */
         $json = Gen::filter(
             $this->valid->forOperation($operation, $status),
             /** @param ResponseCaseData $case */
-            static fn(array $case): bool => is_array($case['body'] ?? null) && ($case['body']['encoding'] ?? null) === 'json',
+            static fn(array $case): bool => is_array($case['body'] ?? null) && ($case['body']['encoding'] ?? null) === 'json'
+                && (!$withMembers || CaseMaps::isMap($case['body']['value'] ?? null)),
         );
 
         return $json;
