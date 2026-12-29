@@ -177,7 +177,7 @@ final readonly class JsonBodyEncoder
      * shape, when the schema itself declares none: `anyOf: [{object},
      * {null}]` is an object schema for a map, and its empty value is `{}` on
      * the wire, not `[]` (#154). A list takes the first array branch and a
-     * map the first object branch; the empty value — both at once in PHP —
+     * map the object branch it fits; the empty value — both at once in PHP —
      * takes a branch only when the branches declare one of the two shapes and
      * not the other, and otherwise stays as it was.
      *
@@ -201,9 +201,58 @@ final readonly class JsonBodyEncoder
             $value === [] && $arrays === [] && $objects !== [] => $objects[0],
             $value === [] && $objects === [] && $arrays !== [] => $arrays[0],
             $value !== [] && array_is_list($value) => $arrays[0] ?? null,
-            $value !== [] => $objects[0] ?? null,
+            $value !== [] => $this->objectFor($objects, $value),
             default => null,
         };
+    }
+
+    /**
+     * The branch the map was drawn from, as far as its member names and its
+     * literal members tell: a `oneOf` of objects is told apart by them, and a
+     * member read from another branch loses its own shape, so its empty
+     * object went out as `[]`. The first branch when none fits, which is
+     * what a value broken on purpose gets.
+     *
+     * @param list<array<string, mixed>> $objects
+     * @param array<array-key, mixed> $value
+     * @return null|array<string, mixed>
+     */
+    private function objectFor(array $objects, array $value): ?array
+    {
+        foreach ($objects as $object) {
+            if ($this->fits($object, $value)) {
+                return $object;
+            }
+        }
+
+        return $objects[0] ?? null;
+    }
+
+    /**
+     * @param array<string, mixed> $object
+     * @param array<array-key, mixed> $value
+     */
+    private function fits(array $object, array $value): bool
+    {
+        $properties = CaseMaps::arrayOf($object['properties'] ?? null);
+        if (($object['additionalProperties'] ?? null) === false && array_diff_key($value, $properties) !== []) {
+            return false;
+        }
+        /** @var mixed $name */
+        foreach (CaseMaps::arrayOf($object['required'] ?? null) as $name) {
+            if (is_string($name) && !array_key_exists($name, $value)) {
+                return false;
+            }
+        }
+        foreach (array_keys(array_intersect_key($value, $properties)) as $name) {
+            $member = CaseMaps::arrayOf($properties[$name]);
+            $literals = array_key_exists('const', $member) ? [$member['const']] : CaseMaps::arrayOf($member['enum'] ?? null);
+            if ($literals !== [] && !in_array($value[$name], $literals, strict: true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     /**
