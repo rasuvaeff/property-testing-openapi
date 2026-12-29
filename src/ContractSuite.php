@@ -467,14 +467,14 @@ final class ContractSuite
     {
         try {
             return $this->contract->operation($key);
-        } catch (UnknownOperation) {
+        } catch (UnknownOperation $e) {
             // The key is the `operationId`, not `<id>.<method>`; say which
             // ones exist instead of only which one does not (#185).
             throw new UnknownOperation(sprintf(
                 'Operation "%s" is not present in the OpenAPI document; the key is the operationId, available: %s',
                 $key,
                 implode(', ', array_map(static fn(Operation $operation): string => $operation->key, $this->contract->operations())),
-            ));
+            ), previous: $e);
         }
     }
 
