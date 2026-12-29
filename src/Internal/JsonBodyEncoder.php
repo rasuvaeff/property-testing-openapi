@@ -49,7 +49,7 @@ final readonly class JsonBodyEncoder
         if (isset($schema['$ref'])) {
             $schema = $this->dereference($schema['$ref'], $defs);
         }
-        $schema = $this->encodingSchema($schema, $value);
+        $schema = $this->encodingSchema($schema, $value, $defs);
         if (is_array($value) && !SchemaShape::isArray($schema) && !SchemaShape::isObject($schema)) {
             $schema = $this->branchFor($schema, $value, $defs) ?? $schema;
         }
@@ -64,7 +64,7 @@ final readonly class JsonBodyEncoder
                     : ($schema['items'] ?? $schema['contains'] ?? $schema['unevaluatedItems'] ?? []));
                 $items = is_bool($member) ? [] : CaseMaps::schemaObject($member, 'Array items must be a schema object');
                 if (is_array($schema['contains'] ?? null)) {
-                    $items = $this->encodingSchema(['allOf' => [$items, $schema['contains']]], $item);
+                    $items = $this->encodingSchema(['allOf' => [$items, $schema['contains']]], $item, $defs);
                 }
                 $result = [...$result, $this->jsonValueIn($item, $items, $defs)];
             }
@@ -137,9 +137,10 @@ final readonly class JsonBodyEncoder
 
     /**
      * @param array<string, mixed> $schema
+     * @param array<string, mixed> $defs
      * @return array<string, mixed>
      */
-    private function encodingSchema(array $schema, mixed $value): array
+    private function encodingSchema(array $schema, mixed $value, array $defs): array
     {
         /** @var list<mixed> $branches */
         $branches = is_array($schema['allOf'] ?? null) ? $schema['allOf'] : [];
@@ -156,7 +157,11 @@ final readonly class JsonBodyEncoder
             if (!is_array($branch)) {
                 continue;
             }
-            $branch = $this->encodingSchema(CaseMaps::schemaObject($branch, 'Applicator branch must be a schema object'), $value);
+            $branch = CaseMaps::schemaObject($branch, 'Applicator branch must be a schema object');
+            if (isset($branch['$ref'])) {
+                $branch = $this->dereference($branch['$ref'], $defs);
+            }
+            $branch = $this->encodingSchema($branch, $value, $defs);
             foreach (['type', 'items', 'prefixItems'] as $keyword) {
                 if (!array_key_exists($keyword, $schema) && array_key_exists($keyword, $branch)) {
                     $schema = [...$schema, $keyword => $branch[$keyword]];
@@ -176,8 +181,8 @@ final readonly class JsonBodyEncoder
      * The branch of a union or a conditional that gives a container its
      * shape, when the schema itself declares none: `anyOf: [{object},
      * {null}]` is an object schema for a map, and its empty value is `{}` on
-     * the wire, not `[]` (#154). A list takes the first array branch and a
-     * map the object branch it fits; the empty value — both at once in PHP —
+     * the wire, not `[]` (#154). A list takes the array branch and a map
+     * the object branch it fits; the empty value — both at once in PHP —
      * takes a branch only when the branches declare one of the two shapes and
      * not the other, and otherwise stays as it was.
      *
@@ -200,7 +205,7 @@ final readonly class JsonBodyEncoder
         return match (true) {
             $value === [] && $arrays === [] && $objects !== [] => $objects[0],
             $value === [] && $objects === [] && $arrays !== [] => $arrays[0],
-            $value !== [] && array_is_list($value) => $arrays[0] ?? null,
+            $value !== [] && array_is_list($value) => $this->arrayFor($arrays, $value, $defs),
             $value !== [] => $this->objectFor($objects, $value),
             default => null,
         };
@@ -226,6 +231,31 @@ final readonly class JsonBodyEncoder
         }
 
         return $objects[0] ?? null;
+    }
+
+    /**
+     * The array branch whose items every map of the list fits.
+     *
+     * @param list<array<string, mixed>> $arrays
+     * @param non-empty-list<mixed> $value
+     * @param array<string, mixed> $defs
+     * @return null|array<string, mixed>
+     */
+    private function arrayFor(array $arrays, array $value, array $defs): ?array
+    {
+        $maps = array_filter($value, CaseMaps::isMap(...));
+        foreach ($arrays as $array) {
+            /** @var array<string, mixed> $items */
+            $items = CaseMaps::arrayOf($array['items'] ?? null);
+            if (isset($items['$ref'])) {
+                $items = $this->dereference($items['$ref'], $defs);
+            }
+            if (array_filter($maps, fn(mixed $map): bool => !$this->fits($items, CaseMaps::arrayOf($map))) === []) {
+                return $array;
+            }
+        }
+
+        return $arrays[0] ?? null;
     }
 
     /**
@@ -286,7 +316,7 @@ final readonly class JsonBodyEncoder
         if (isset($member['$ref'])) {
             $member = $this->dereference($member['$ref'], $defs);
         }
-        $member = $this->encodingSchema($member, $value);
+        $member = $this->encodingSchema($member, $value, $defs);
         if (SchemaShape::isArray($member)) {
             $arrays[] = $member;
         }
