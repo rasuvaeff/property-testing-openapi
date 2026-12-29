@@ -25,6 +25,9 @@ final class CoverageIncomplete extends \RuntimeException implements OpenApiPrope
         if ($report->uncovered !== []) {
             $parts[] = sprintf('%d of %d selected operation(s) never ran a trial (%s)', count($report->uncovered), count($report->selected), implode(', ', $report->uncovered));
         }
+        foreach ($report->reasons as $key => $reason) {
+            $parts[] = sprintf('operation "%s" cannot be generated: %s', $key, $reason);
+        }
         foreach ($report->skipped as $key => $skipped) {
             foreach ($skipped as $part => $reason) {
                 $parts[] = sprintf('operation "%s" skipped %s: %s', $key, $part, $reason);

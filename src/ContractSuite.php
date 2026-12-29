@@ -231,6 +231,7 @@ final class ContractSuite
 
     /**
      * The configured coverage record restricted to the resolved selection.
+     * An operation the generator refuses is reported with the refusal.
      */
     public function coverageReport(): CoverageReport
     {
@@ -238,7 +239,7 @@ final class ContractSuite
             throw new SuiteConfigurationError('No coverage record is configured; call coverage() before requesting a report');
         }
 
-        return $this->coverage->report($this->operationKeys());
+        return $this->coverage->report($this->operationKeys(), $this->refusal(...));
     }
 
     /**
@@ -352,15 +353,23 @@ final class ContractSuite
         /** @var array<string, array{supported: true, reason: null}|array{supported: false, reason: string}> $coverage */
         $coverage = [];
         foreach ($this->operationKeys() as $key) {
-            try {
-                $this->valid->forOperation($this->contract->operation($key));
-                $coverage[$key] = ['supported' => true, 'reason' => null];
-            } catch (UnsupportedGeneration $refusal) {
-                $coverage[$key] = ['supported' => false, 'reason' => $refusal->getMessage()];
-            }
+            $reason = $this->refusal($key);
+            $coverage[$key] = $reason === null ? ['supported' => true, 'reason' => null] : ['supported' => false, 'reason' => $reason];
         }
 
         return $coverage;
+    }
+
+    /** Why the valid phase cannot generate the operation, or `null`. */
+    private function refusal(string $key): ?string
+    {
+        try {
+            $this->valid->forOperation($this->contract->operation($key));
+        } catch (UnsupportedGeneration $refusal) {
+            return $refusal->getMessage();
+        }
+
+        return null;
     }
 
     /**

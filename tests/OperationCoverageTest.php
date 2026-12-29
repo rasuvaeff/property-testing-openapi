@@ -13,6 +13,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\OperationCoverage;
 use Rasuvaeff\PropertyTesting\Property;
 use Testo\Assert;
 use Testo\Codecov\Covers;
+use Testo\Expect;
 use Testo\Test;
 
 #[Test]
@@ -77,7 +78,7 @@ final class OperationCoverageTest
         $report = (new OperationCoverage())->report([]);
 
         Assert::true($report->isComplete());
-        Assert::same($report->toJson(), '{"selected":[],"covered":[],"uncovered":[],"statuses":{},"skipped":{}}');
+        Assert::same($report->toJson(), '{"selected":[],"covered":[],"uncovered":[],"statuses":{},"skipped":{},"reasons":{}}');
         $report->assertComplete();
     }
 
@@ -94,6 +95,30 @@ final class OperationCoverageTest
             Assert::same($failure->report, $report);
             Assert::same($failure->getMessage(), 'Operation coverage is incomplete: 2 of 3 selected operation(s) never ran a trial (pets.list, ping)');
         }
+    }
+
+    public function anUncoveredOperationCarriesItsRefusal(): void
+    {
+        $coverage = new OperationCoverage();
+        $coverage->record('pets.get', 200);
+        $asked = [];
+
+        $report = $coverage->report(['pets.get', 'pets.scan', 'ping'], static function (string $key) use (&$asked): ?string {
+            $asked[] = $key;
+
+            return $key === 'pets.scan' ? 'format "iri"' : null;
+        });
+
+        Assert::same($asked, ['pets.scan', 'ping']);
+        Assert::same($report->uncovered, ['pets.scan', 'ping']);
+        Assert::same($report->reasons, ['pets.scan' => 'format "iri"']);
+        Assert::same($report->toArray()['reasons'], $report->reasons);
+        Assert::string($report->toJson())->contains('"reasons":{"pets.scan":"format \\"iri\\""}');
+
+        Expect::exception(CoverageIncomplete::class)
+            ->withMessage('Operation coverage is incomplete: 2 of 3 selected operation(s) never ran a trial (pets.scan, ping); operation "pets.scan" cannot be generated: format "iri"');
+
+        $report->assertComplete();
     }
 
     public function assertCompletePassesWhenEveryOperationRan(): void
@@ -117,7 +142,7 @@ final class OperationCoverageTest
 
         Assert::same(
             $report->toJson(),
-            '{"selected":["pets.get","pets/ünicode","ping"],"covered":["pets.get","pets/ünicode"],"uncovered":["ping"],"statuses":{"pets.get":{"204":2},"pets/ünicode":{"404":1}},"skipped":{}}',
+            '{"selected":["pets.get","pets/ünicode","ping"],"covered":["pets.get","pets/ünicode"],"uncovered":["ping"],"statuses":{"pets.get":{"204":2},"pets/ünicode":{"404":1}},"skipped":{},"reasons":{}}',
         );
         Assert::same(json_decode($report->toJson(), associative: true), $report->toArray());
     }

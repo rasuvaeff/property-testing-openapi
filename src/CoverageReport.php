@@ -19,6 +19,7 @@ namespace Rasuvaeff\PropertyTesting\OpenApi;
  *     uncovered: list<string>,
  *     statuses: array<string, array<int, positive-int>>,
  *     skipped: array<string, array<string, string>>,
+ *     reasons: array<string, string>,
  * }
  *
  * @api
@@ -32,6 +33,9 @@ final readonly class CoverageReport
      * @param array<string, array<int, positive-int>> $statuses
      * @param array<string, array<string, string>> $skipped per operation, the
      *        parts the run did not exercise and why
+     * @param array<string, string> $reasons per uncovered operation, why the
+     *        generator refuses it; one without a reason can be generated and
+     *        was simply never run
      */
     public function __construct(
         public array $selected,
@@ -39,6 +43,7 @@ final readonly class CoverageReport
         public array $uncovered,
         public array $statuses,
         public array $skipped = [],
+        public array $reasons = [],
     ) {}
 
     public function isComplete(): bool
@@ -73,13 +78,14 @@ final readonly class CoverageReport
             'uncovered' => $this->uncovered,
             'statuses' => $this->statuses,
             'skipped' => $this->skipped,
+            'reasons' => $this->reasons,
         ];
     }
 
     public function toJson(): string
     {
         return json_encode(
-            ['selected' => $this->selected, 'covered' => $this->covered, 'uncovered' => $this->uncovered, 'statuses' => (object) $this->statuses, 'skipped' => (object) $this->skipped],
+            ['selected' => $this->selected, 'covered' => $this->covered, 'uncovered' => $this->uncovered, 'statuses' => (object) $this->statuses, 'skipped' => (object) $this->skipped, 'reasons' => (object) $this->reasons],
             JSON_THROW_ON_ERROR | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE,
         );
     }
