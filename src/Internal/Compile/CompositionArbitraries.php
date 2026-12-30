@@ -433,8 +433,8 @@ final readonly class CompositionArbitraries
                 if ($types === null || $types === []) {
                     throw UnsupportedGeneration::forSchema('allOf branches have conflicting types');
                 }
-                $merged['type'] = $types;
-                $branch['type'] = $types;
+                $merged['type'] = count($types) === 1 ? $types[0] : $types;
+                $branch['type'] = $merged['type'];
             }
             if (($branch['nullable'] ?? false) !== true) {
                 $nullable = false;
@@ -846,15 +846,12 @@ final readonly class CompositionArbitraries
      * The types two schemas share, `null` when neither declares one: an
      * integer is also a number.
      *
-     * @return null|string|list<string>
+     * @return null|list<string>
      */
-    private function typesInCommon(mixed $left, mixed $right): string|array|null
+    private function typesInCommon(mixed $left, mixed $right): ?array
     {
-        if ($left === $right || $right === null) {
-            return is_string($left) ? $left : $this->facts->types($left);
-        }
-        if ($left === null) {
-            return is_string($right) ? $right : $this->facts->types($right);
+        if ($left === null || $right === null) {
+            return $this->facts->types($left ?? $right);
         }
         $left = $this->facts->types($left) ?? [];
         $right = $this->facts->types($right) ?? [];
@@ -867,7 +864,7 @@ final readonly class CompositionArbitraries
             }
         }
 
-        return count($common) === 1 ? array_values($common)[0] : array_values($common);
+        return array_values($common);
     }
 
     /**
@@ -884,7 +881,6 @@ final readonly class CompositionArbitraries
     {
         $views = array_map($this->conjoined(...), $branches);
         $pairs = [];
-        $nullable = 0;
         foreach ($branches as $index => $branch) {
             $absent = [];
             foreach ($views as $other => [$view]) {
@@ -901,12 +897,11 @@ final readonly class CompositionArbitraries
                 continue;
             }
             [$view, $inlined] = $views[$index];
-            $nullable += $this->unions->admitsNull($view) ? 1 : 0;
 
             try {
                 $pairs[] = [1, $absent === []
                     ? $this->compiler->compile($branch)
-                    : $this->definitions->inlining($inlined, fn(): ArbitraryInterface => $this->compiler->objectWithout($view, array_values(array_unique($absent))))];
+                    : $this->definitions->inlining($inlined, fn(): ArbitraryInterface => $this->compiler->objectWithout($view, $absent))];
             } catch (Unproducible) {
                 // As in any other union, the leaf of a recursive def.
             }
@@ -915,8 +910,11 @@ final readonly class CompositionArbitraries
             throw new Unproducible('oneOf');
         }
 
-        // A `null` carries no member to tell it by, and two branches admit it.
-        return $nullable > 1 ? $this->withoutNull($pairs) : Gen::frequency($pairs);
+        // A `null` carries no member to tell it by, and two branches admit it,
+        // whether both are drawn from or not.
+        $nullable = array_filter($views, fn(array $view): bool => $this->unions->admitsNull($view[0]));
+
+        return count($nullable) > 1 ? $this->withoutNull($pairs) : Gen::frequency($pairs);
     }
 
     /**

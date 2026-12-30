@@ -74,13 +74,15 @@ final readonly class UnionBranches
      */
     private function areApart(array $left, array $right): bool
     {
-        $types = [$this->classes($left), $this->classes($right)];
-        if ($types[0] !== [] && $types[1] !== [] && array_intersect($types[0], $types[1]) === []) {
+        $types = $this->classes($left);
+        $others = $this->classes($right);
+        if ($types !== [] && $others !== [] && array_intersect($types, $others) === []) {
             return !($this->isNullable($left) && $this->isNullable($right));
         }
-        $literals = [$this->literals($left), $this->literals($right)];
+        $literals = $this->literals($left);
+        $known = $this->literals($right);
 
-        return $literals[0] !== null && $literals[1] !== null && array_intersect($literals[0], $literals[1]) === [];
+        return $literals !== null && $known !== null && array_intersect($literals, $known) === [];
     }
 
     /** @param array<array-key, mixed> $schema */
@@ -97,12 +99,14 @@ final readonly class UnionBranches
      */
     private function classes(array $schema): array
     {
-        $types = array_map(
-            static fn(string $type): string => $type === 'integer' ? 'number' : $type,
-            $this->facts->types($schema['type'] ?? null) ?? [],
-        );
+        $classes = [];
+        foreach ($this->facts->types($schema['type'] ?? null) ?? [] as $type) {
+            if ($type !== 'null') {
+                $classes[] = $type === 'integer' ? 'number' : $type;
+            }
+        }
 
-        return array_values(array_unique(array_filter($types, static fn(string $type): bool => $type !== 'null')));
+        return $classes;
     }
 
     /**

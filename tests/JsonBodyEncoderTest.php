@@ -28,6 +28,43 @@ final class JsonBodyEncoderTest
 
     public static function encodingProvider(): iterable
     {
+        // A union beside a type adds the members of the branch the value fits.
+        $member = static fn(string $name, array $schema): array => ['type' => 'object', 'required' => [$name], 'properties' => [$name => $schema]];
+        yield 'a member of an anyOf branch beside a type' => [
+            ['m' => []],
+            ['type' => 'object', 'anyOf' => [$member('n', ['type' => 'integer']), $member('m', ['type' => 'object'])]],
+            '{"m":{}}',
+        ];
+        yield 'a member of a oneOf branch beside properties' => [
+            ['a' => [], 'm' => []],
+            ['properties' => ['a' => ['type' => 'array']], 'oneOf' => [$member('n', ['type' => 'integer']), $member('m', ['type' => 'object'])]],
+            '{"a":[],"m":{}}',
+        ];
+        yield 'an item of a branch beside a type' => [
+            [[]],
+            ['type' => 'array', 'anyOf' => [['type' => 'array', 'items' => ['type' => 'object']]]],
+            '[{}]',
+        ];
+        yield 'an extra member of a branch beside a type' => [
+            ['x' => []],
+            ['type' => 'object', 'anyOf' => [['type' => 'object', 'additionalProperties' => ['type' => 'object']]]],
+            '{"x":{}}',
+        ];
+        yield 'a union inside a union' => [
+            ['m' => []],
+            ['anyOf' => [['type' => 'string'], ['oneOf' => [$member('n', ['type' => 'integer']), $member('m', ['type' => 'object'])]]]],
+            '{"m":{}}',
+        ];
+        yield 'what a conjunction requires tells its branch' => [
+            ['a' => 'x', 'b' => 'y', 'm' => []],
+            ['anyOf' => [
+                ['required' => ['a'], 'allOf' => [$member('z', ['type' => 'string']), ['type' => 'object', 'properties' => ['m' => ['type' => 'array']]]]],
+                ['required' => ['z'], 'allOf' => [$member('a', ['type' => 'string']), ['type' => 'object', 'properties' => ['m' => ['type' => 'array']]]]],
+                ['required' => ['a'], 'allOf' => [['type' => 'object', 'required' => ['b', 'z'], 'properties' => ['m' => ['type' => 'array']]]]],
+                ['required' => ['a'], 'allOf' => [$member('b', ['type' => 'string']), ['type' => 'object', 'properties' => ['m' => ['type' => 'object']]]]],
+            ]],
+            '{"a":"x","b":"y","m":{}}',
+        ];
         // A union or a conditional gives the value its shape when the schema
         // itself declares none (#154).
         yield 'empty value under anyOf of an object and null' => [

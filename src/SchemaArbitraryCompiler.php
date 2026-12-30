@@ -20,6 +20,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\SchemaFacts;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Compile\Unproducible;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\JsonBodyEncoder;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Probe;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 
 /**
  * Compiles the explicit JSON-compatible schema subset into shrinkable values.
@@ -200,7 +201,9 @@ final readonly class SchemaArbitraryCompiler
         }
         $this->assertSupported($schema);
 
-        return $this->containers->object($schema, $absent);
+        $object = $this->containers->object($schema, $absent);
+
+        return ($schema['nullable'] ?? false) === true || SchemaShape::declares($schema, 'null') ? AnyValue::of(Gen::nullable($object)) : $object;
     }
 
     /**

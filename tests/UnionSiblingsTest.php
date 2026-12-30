@@ -81,6 +81,7 @@ final class UnionSiblingsTest
         yield 'exactly one of the required' => [$object(['a' => $string, 'b' => $integer, 'c' => $integer], ['c'], ['additionalProperties' => false]) + ['oneOf' => [['required' => ['a']], ['required' => ['b']]]], ['a' => $has('a'), 'b' => $has('b')]];
         yield 'a branch of another type' => [['type' => 'string', 'anyOf' => [['maxLength' => 2], ['type' => 'integer'], ['enum' => ['long one']]]], ['short' => static fn(mixed $value): bool => is_string($value) && strlen($value) < 3, 'long' => static fn(mixed $value): bool => $value === 'long one']];
         yield 'a type list beside a type' => [['type' => ['object', 'string', 'null'], 'anyOf' => [$object(['a' => $integer], ['a']), ['type' => ['string', 'null'], 'maxLength' => 2]]], ['object' => $only('a'), 'string' => is_string(...), 'null' => is_null(...)], '3.1.0'];
+        yield 'a number of an integer' => [['type' => 'integer', 'minimum' => 3, 'anyOf' => [['type' => 'number', 'maximum' => 5]]], ['integer' => is_int(...)]];
         yield 'an integer of a number' => [['type' => 'number', 'minimum' => 3, 'anyOf' => [['type' => 'integer', 'maximum' => 5]]], ['integer' => is_int(...)]];
         yield 'enums that meet' => [$object(['s' => ['type' => 'string', 'enum' => ['a', 'b', 'c']]], ['s']) + ['anyOf' => [['properties' => ['s' => ['enum' => ['x', 'c', 'b']]]]]], ['b' => static fn(mixed $value): bool => $value === ['s' => 'b'], 'c' => static fn(mixed $value): bool => $value === ['s' => 'c']]];
         yield 'a union beside a union' => [$object(['a' => $string, 'b' => $string, 'c' => $string]) + ['anyOf' => [['required' => ['a']], ['required' => ['b']]], 'oneOf' => [['required' => ['c']]]], ['a' => $has('a', 'c'), 'b' => $has('b', 'c')]];
@@ -98,12 +99,70 @@ final class UnionSiblingsTest
         yield 'two nullable branches' => [['oneOf' => [$string + ['nullable' => true], $integer + ['nullable' => true]]], ['string' => is_string(...), 'integer' => is_int(...)]];
         yield 'nullable branches apart by a member' => [['oneOf' => [$object(['a' => $string], ['a'], ['nullable' => true]), $object(['b' => $string], ['b'], ['nullable' => true])]], ['a' => $only('a'), 'b' => $only('b')]];
 
+        yield 'one nullable branch of a oneOf' => [['oneOf' => [$string + ['nullable' => true], $integer]], ['null' => is_null(...), 'string' => is_string(...)]];
+        yield 'two nullable branches of an anyOf' => [['anyOf' => [$string + ['nullable' => true], $integer + ['nullable' => true]]], ['null' => is_null(...)]];
+        yield 'one nullable branch apart by a member' => [['oneOf' => [$object(['a' => $string], ['a'], ['nullable' => true]), $object(['b' => $string], ['b'])]], ['null' => is_null(...), 'a' => $only('a'), 'b' => $only('b')]];
+        yield 'three branches apart by members' => [['oneOf' => [$object(['a' => $string], ['a']), $object(['b' => $string], ['b']), $object(['c' => $string], ['c'])]], ['a' => $has('a'), 'b' => $has('b'), 'c' => $has('c')]];
         yield 'an empty object by a conjunction' => [['oneOf' => [['allOf' => [$object(['n' => ['type' => 'array', 'items' => $string]], ['n'])]], ['allOf' => [$object(['m' => ['type' => 'object']], ['m'])]]]], ['m' => static fn(mixed $value): bool => ($value['m'] ?? null) === []]];
         yield 'an empty object beside a union' => [['type' => 'object', 'anyOf' => [$object(['m' => ['type' => 'object']], ['m']), $object(['m' => ['type' => 'array', 'items' => $string], 'n' => $integer], ['m', 'n'])]], ['object' => static fn(mixed $value): bool => $value === ['m' => []], 'array' => $only('m', 'n')]];
 
         yield 'a required member nobody describes' => [$object(['a' => $string], ['a', 'b']), ['b' => $has('b')]];
         yield 'a required member of the extras' => [$object([], ['b'], ['additionalProperties' => $integer]), ['b' => static fn(mixed $value): bool => is_int($value['b'])]];
+        yield 'a required member no pattern matches' => [['type' => 'object', 'required' => ['b'], 'patternProperties' => ['^x' => $string], 'additionalProperties' => $integer], ['b' => static fn(mixed $value): bool => is_int($value['b'])], '3.1.0'];
         yield 'a required member by a pattern' => [['type' => 'object', 'required' => ['x1'], 'patternProperties' => ['^x' => $integer], 'additionalProperties' => false], ['x1' => static fn(mixed $value): bool => is_int($value['x1'])], '3.1.0'];
+    }
+
+    /** References the contract leaves in place: the proof reads through them. */
+    public function definitionsAreReadByTheProof(): void
+    {
+        $string = ['type' => 'string', 'maxLength' => 3];
+        $member = static fn(string $name): array => ['type' => 'object', 'required' => [$name], 'properties' => [$name => $string, 'r' => $string]];
+        $schema = ['$defs' => ['A' => $member('a'), 'B' => $member('b'), 'R' => ['type' => 'object', 'required' => ['r']], 'C' => ['allOf' => [['$ref' => '#/$defs/R'], ['allOf' => [['$ref' => '#/$defs/R'], $member('c')]]]]], 'oneOf' => [
+            ['$ref' => '#/$defs/A'],
+            ['allOf' => [['$ref' => '#/$defs/R'], ['$ref' => '#/$defs/B']], 'maxProperties' => 2],
+            ['$ref' => '#/$defs/C'],
+        ]];
+        $seen = [];
+        foreach (Gen::sample((new SchemaArbitraryCompiler())->compile($schema), count: 200, seed: 5) as $value) {
+            $tags = array_values(array_intersect(['a', 'b', 'c'], array_keys($value)));
+            Assert::same(count($tags), 1);
+            Assert::true($tags === ['a'] || isset($value['r']));
+            Assert::true($tags !== ['b'] || count($value) === 2);
+            $seen[$tags[0]] = true;
+        }
+
+        Assert::same(count($seen), 3);
+    }
+
+    public function aConjunctionOfItselfIsRefused(): void
+    {
+        Expect::exception(UnsupportedGeneration::class);
+
+        (new SchemaArbitraryCompiler())->compile(['$defs' => ['A' => ['type' => 'object', 'allOf' => [['$ref' => '#/$defs/A']]]], 'oneOf' => [['$ref' => '#/$defs/A'], ['type' => 'object', 'required' => ['b']]]]);
+    }
+
+    /** At the last level a union of nothing but references still has to choose. */
+    public function aUnionOfReferencesIsStillDrawnAtTheLastLevel(): void
+    {
+        $definitions = ['L' => ['type' => 'object', 'required' => ['l'], 'properties' => ['l' => ['type' => 'integer']]], 'M' => ['type' => 'object', 'required' => ['m'], 'properties' => ['m' => ['type' => 'integer']]]];
+        for ($index = 0; $index < 12; ++$index) {
+            $properties = ['u' => ['anyOf' => [['$ref' => '#/$defs/L'], ['$ref' => '#/$defs/M']]], 'v' => ['oneOf' => [['$ref' => '#/$defs/L'], ['$ref' => '#/$defs/M']]], 'n' => ['oneOf' => [['type' => 'object', 'nullable' => true, 'required' => ['q'], 'properties' => ['q' => ['$ref' => '#/$defs/L']]], ['type' => 'object', 'nullable' => true, 'required' => ['w'], 'properties' => ['w' => ['type' => 'integer']]]]]];
+            for ($other = 0; $other < 12; ++$other) {
+                $properties['p' . $other] = ['$ref' => '#/$defs/S' . $other];
+            }
+            $definitions['S' . $index] = ['type' => 'object', 'required' => ['u', 'v', 'n'], 'properties' => $properties];
+        }
+        $seen = [];
+        foreach (Gen::sample((new SchemaArbitraryCompiler())->compile(['$ref' => '#/$defs/S0', '$defs' => $definitions]), count: 60, seed: 4) as $value) {
+            foreach ([$value, ...array_values(array_diff_key($value, ['u' => 1, 'v' => 1, 'n' => 1]))] as $node) {
+                $seen['u ' . array_key_first($node['u'])] = true;
+                $seen['v ' . array_key_first($node['v'])] = true;
+                Assert::true($node['n'] !== null);
+            }
+        }
+        ksort($seen);
+
+        Assert::same(array_keys($seen), ['u l', 'u m', 'v l', 'v m']);
     }
 
     /** @param array<string, mixed> $schema */
