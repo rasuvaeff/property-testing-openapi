@@ -126,14 +126,14 @@ final readonly class SchemaArbitraryCompiler
             }
 
             if ($this->definitions->isSpared($schema)) {
-                return Gen::constant(null);
+                return AnyValue::of(Gen::constant(null));
             }
 
             try {
                 return Gen::nullable($this->compile($schema));
             } catch (Unproducible) {
                 // The leaf of a recursive def: `null` ends it.
-                return Gen::constant(null);
+                return AnyValue::of(Gen::constant(null));
             }
         }
         if (array_key_exists('const', $schema)) {

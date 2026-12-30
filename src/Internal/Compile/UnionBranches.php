@@ -112,11 +112,16 @@ final readonly class UnionBranches
     private function literals(array $schema): ?array
     {
         $literals = array_key_exists('const', $schema) ? [$schema['const']] : CaseMaps::arrayOf($schema['enum'] ?? null);
-        $keys = array_map(SchemaFacts::literalKey(...), array_values($literals));
+        $keys = [];
+        foreach (array_keys($literals) as $index) {
+            $key = SchemaFacts::literalKey($literals[$index]);
+            if ($key === null) {
+                return null;
+            }
+            $keys[] = $key;
+        }
 
-        $known = array_values(array_filter($keys, is_string(...)));
-
-        return $known === [] || count($known) !== count($keys) ? null : $known;
+        return $keys === [] ? null : $keys;
     }
 
     /**
@@ -129,8 +134,13 @@ final readonly class UnionBranches
     private function required(array $schema): array
     {
         $members = CaseMaps::arrayOf($schema['properties'] ?? null);
+        $names = CaseMaps::arrayOf($schema['required'] ?? null);
         $required = [];
-        foreach (array_filter(CaseMaps::arrayOf($schema['required'] ?? null), is_string(...)) as $name) {
+        foreach (array_keys($names) as $index) {
+            $name = $names[$index];
+            if (!is_string($name)) {
+                continue;
+            }
             $member = CaseMaps::arrayOf($members[$name] ?? null);
             if (($member['readOnly'] ?? false) !== true && ($member['writeOnly'] ?? false) !== true) {
                 $required[] = $name;

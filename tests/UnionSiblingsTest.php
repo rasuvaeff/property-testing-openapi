@@ -160,7 +160,7 @@ final class UnionSiblingsTest
         $cases = (new ResponseCaseArbitrary())->forOperation($operation, 200);
         $factory = new Psr17Factory();
         $seen = [];
-        foreach (range(1, 12) as $seed) {
+        foreach (range(1, 40) as $seed) {
             $case = $cases->generate(new Random($seed))->value;
             Assert::true($contract->validateResponse($operation->key, (new ResponseMaterializer($factory, $factory))->materialize($operation, $case))->isValid());
             $value = $case['body']['value'];
