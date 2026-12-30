@@ -5,6 +5,29 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+Unions as published documents write them. Every JSON response of the Stripe
+document is generated now: 1075 of 1224 used to be refused. On the GitHub
+document 30 responses are refused instead of 168, and 14 requests instead of
+52.
+
+- **Added:** assertions beside `anyOf` and `oneOf`: a `type`, `properties`,
+  `nullable`, another union. They join every branch.
+- **Added:** `oneOf` branches told apart pair by pair: by a required member
+  of another type or with other literals, forbidden in the other branch, or
+  left out of it. One shared tag used to be the only way.
+- **Added:** a required member the schema does not describe takes its value
+  from `additionalProperties`.
+- **Added:** definitions that refer to each other too widely to unfold every
+  path are generated one level deep, with lists of at most two items.
+- **Added:** an `enum` in several branches of `allOf` is their intersection.
+- **Fixed:** `null` was drawn for a `oneOf` in which two branches admit it.
+- **Fixed:** an empty object under a union that stands beside a `type` was
+  encoded as `[]`.
+- **Fixed:** a recursive definition whose required way down is nullable was
+  refused; it ends with `null`.
+
 ## 0.28.0 — 2026-12-30
 
 `deepObject` past an object of scalars. Requires `openapi-contract` ^0.22,

@@ -49,9 +49,11 @@ Public API:
   through, joins sibling assertions (OAS 3.0 `nullable`, a hoisted `type`)
   to the conjunction and meets a bound repeated across branches with the
   tighter one. An empty object under `anyOf`/`oneOf`/`if` is encoded `{}`.
-  `oneOf` over objects is disjoint when every branch requires one property
-  and pins it with `const`/`enum` values no two branches share (a `$ref`
-  branch is read through `$defs`). Numeric OAS 3.1 `exclusiveMinimum`/
+  `oneOf` over objects is disjoint when each two branches are told apart by a
+  required member: no value in common with the other's, forbidden there, or
+  one that can be left out there (`allOf` and `$ref` are read through).
+  Assertions beside `anyOf`/`oneOf` join every branch. A required member
+  nobody describes takes its value from `additionalProperties`. Numeric OAS 3.1 `exclusiveMinimum`/
   `exclusiveMaximum` are generated (the tighter of them and an inclusive
   bound wins). The 64-character and 16-member budgets rise to a declared
   `minLength`/`minItems`/`minProperties` above them. A `text/plain` or
@@ -404,6 +406,8 @@ A schema that refers to itself arrives from the contract as `$defs` plus a
 local `{$ref: '#/$defs/<name>'}` per reference back; the def unfolds three
 levels below the root and ends at a leaf that leaves the recursive member out
 (optional property omitted, array that may be empty left empty, branch of a
-choice skipped). A def whose only way down is a required member that is the
+choice skipped, nullable value `null`). Definitions that refer to each other
+too widely to unfold every path go one level deep, with lists of at most two
+items (or `minItems`). A def whose only way down is a required member that is the
 def itself has no finite instance and fails closed; so does a `$ref` to
 anything but the schema's own `$defs`.
