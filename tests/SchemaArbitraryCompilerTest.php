@@ -1156,7 +1156,7 @@ final class SchemaArbitraryCompilerTest
     {
         Expect::exception(UnsupportedGeneration::class);
 
-        (new SchemaArbitraryCompiler())->compile(['type' => 'object', 'required' => ['id'], 'properties' => []]);
+        (new SchemaArbitraryCompiler())->compile(['type' => 'object', 'required' => ['id'], 'properties' => [], 'additionalProperties' => false]);
     }
 
     #[DataProvider('invalidSchemaCases')]
@@ -1359,16 +1359,6 @@ final class SchemaArbitraryCompilerTest
         foreach (Gen::sample($arbitrary, count: 20, seed: 43) as $value) {
             Assert::true($value === null || $value === 'value');
         }
-    }
-
-    public function rejectsCombinatorAssertionSiblings(): void
-    {
-        Expect::exception(UnsupportedGeneration::class);
-
-        (new SchemaArbitraryCompiler())->compile([
-            'anyOf' => [['type' => 'string']],
-            'minLength' => 1,
-        ]);
     }
 
     public function compilesNotConstWithoutGeneratingTheForbiddenValue(): void

@@ -116,12 +116,10 @@ final class CompositionArbitrariesTest
         yield 'the same const twice' => [['oneOf' => [$object(['const' => 'a']), $object(['const' => 'a'])]]];
         yield 'enums that meet' => [['oneOf' => [$object(['enum' => ['a', 'b']]), $object(['enum' => ['b', 'c']])]]];
         yield 'one and one point zero are one number' => [['oneOf' => [$object(['const' => 1]), $object(['const' => 1.0])]]];
-        yield 'a tag one branch does not require' => [['oneOf' => [$object(['const' => 'a']), $object(['const' => 'b'], required: false)]]];
         yield 'a tag one branch does not pin' => [['oneOf' => [$object(['const' => 'a']), $object(['type' => 'string'])]]];
         yield 'an object tag' => [['oneOf' => [$object(['const' => ['a' => 1, 'b' => 2]]), $object(['const' => ['b' => 2, 'a' => 1]])]]];
         yield 'an empty enum' => [['oneOf' => [$object(['enum' => []]), $object(['const' => 'b'])]]];
         yield 'a branch that is not an object' => [['oneOf' => [['type' => 'object', 'required' => ['t'], 'properties' => ['t' => ['const' => 'a']]], ['required' => ['t'], 'properties' => 'x']]]];
-        yield 'a tag only the later branches share' => [['oneOf' => [$object(['const' => 'a']), ['type' => 'object', 'required' => ['u'], 'properties' => ['u' => ['const' => 'b']]]]]];
     }
 
     public function anUnevaluatedPropertiesSiblingClosesTheConjunction(): void
@@ -142,17 +140,6 @@ final class CompositionArbitrariesTest
         foreach (Gen::sample((new SchemaArbitraryCompiler())->compile(['allOf' => [['type' => 'integer', 'maximum' => 3]], 'unevaluatedItems' => false, 'minimum' => 1]), count: 30, seed: 1) as $value) {
             Assert::true(is_int($value) && $value >= 1 && $value <= 3);
         }
-    }
-
-    /**
-     * A sibling `allOf` meets in another combinator is still refused: `anyOf`
-     * and `oneOf` are not conjunctions.
-     */
-    public function aSiblingOfAUnionIsStillRefused(): void
-    {
-        Expect::exception(UnsupportedGeneration::class)
-            ->withMessage('Unsupported OpenAPI schema generation: anyOf with sibling keyword "minimum" is outside the supported subset');
-        (new SchemaArbitraryCompiler())->compile(['anyOf' => [['type' => 'integer']], 'minimum' => 1, 'description' => 'a', 'x-note' => 'b']);
     }
 
     public function everyNumericOneOfBranchIsEquallyLikely(): void

@@ -69,7 +69,7 @@ final readonly class SchemaArbitraryCompiler
         $this->definitions = new Definitions();
         $this->composition = new CompositionArbitraries($this, $facts, $this->definitions);
         $this->scalars = new ScalarArbitraries($facts, $excludedCharacters);
-        $this->containers = new ContainerArbitraries($this, $facts, $this->direction);
+        $this->containers = new ContainerArbitraries($this, $facts, $this->direction, $this->definitions);
     }
 
     /**
@@ -125,7 +125,16 @@ final readonly class SchemaArbitraryCompiler
                 return $this->compile($schema);
             }
 
-            return Gen::nullable($this->compile($schema));
+            if ($this->definitions->isSpared($schema)) {
+                return Gen::constant(null);
+            }
+
+            try {
+                return Gen::nullable($this->compile($schema));
+            } catch (Unproducible) {
+                // The leaf of a recursive def: `null` ends it.
+                return Gen::constant(null);
+            }
         }
         if (array_key_exists('const', $schema)) {
             return Gen::constant($schema['const']);
@@ -145,7 +154,15 @@ final readonly class SchemaArbitraryCompiler
             foreach ($types as $candidate) {
                 $branch = $schema;
                 $branch['type'] = $candidate;
-                $branches[] = $this->compile($branch);
+
+                try {
+                    $branches[] = $this->compile($branch);
+                } catch (Unproducible $leaf) {
+                    // The leaf of a recursive def ends with another type.
+                }
+            }
+            if ($branches === []) {
+                throw $leaf ?? new Unproducible('type');
             }
 
             return Gen::frequency(array_map(static fn(ArbitraryInterface $branch): array => [1, $branch], $branches));
@@ -163,6 +180,27 @@ final readonly class SchemaArbitraryCompiler
             'object' => $this->containers->object($schema),
             default => throw UnsupportedGeneration::forSchema(sprintf('type "%s" is not supported', $type)),
         };
+    }
+
+    /**
+     * A plain object schema whose values never carry `$absent` members.
+     *
+     * @internal the separation of `oneOf` branches
+     *
+     * @param array<string, mixed> $schema
+     * @param list<string> $absent
+     * @return ArbitraryInterface<mixed>
+     */
+    public function objectWithout(array $schema, array $absent): ArbitraryInterface
+    {
+        foreach (['anyOf', 'oneOf', 'allOf', 'not', 'if', 'then', 'else', 'enum', 'const', 'dependentRequired', 'dependentSchemas', 'unevaluatedProperties'] as $keyword) {
+            if (array_key_exists($keyword, $schema)) {
+                throw UnsupportedGeneration::forSchema(sprintf('oneOf branches must be provably disjoint, and "%s" keeps one from leaving out "%s"', $keyword, $absent[0] ?? ''));
+            }
+        }
+        $this->assertSupported($schema);
+
+        return $this->containers->object($schema, $absent);
     }
 
     /**
@@ -436,6 +474,7 @@ final readonly class SchemaArbitraryCompiler
      * a reference back to the def is unproducible and the containers around
      * it leave it out. A def whose leaf has no value at all (a required
      * member that is the def itself) has no finite instance, and is refused.
+     * Definitions too widely connected for that are taken level by level.
      *
      * @return ArbitraryInterface<mixed>
      */
@@ -444,6 +483,9 @@ final readonly class SchemaArbitraryCompiler
         [$name, $body] = $this->definitions->target($reference);
         if ($this->definitions->isBound($name)) {
             return $this->definitions->bound($name) ?? throw new Unproducible($name);
+        }
+        if ($this->definitions->isLevelled()) {
+            return $this->definitions->levelled($name, fn(): ArbitraryInterface => $this->compile($body));
         }
 
         try {

@@ -25,6 +25,26 @@ use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
  */
 final class Definitions
 {
+    /** Definition bodies one root compiles before it is taken level by level. */
+    private const int UNFOLDING_BUDGET = 500;
+
+    /** Levels a widely connected root unfolds before it takes the short ways. */
+    private const int LEVELS = 1;
+
+    /** Items of a list in such a root that unfold more definitions. */
+    private const int LEVELLED_ITEMS = 2;
+
+    private int $unfolded = 0;
+
+    /** The levels left to unfold, `null` while every path unfolds its own. */
+    private ?int $level = null;
+
+    /** @var array<string, ArbitraryInterface<mixed>> a def by its name and level */
+    private array $levels = [];
+
+    /** @var array<string, true> defs whose last level is being compiled */
+    private array $closing = [];
+
     /** @var array<string, array<string, mixed>> */
     private array $defs = [];
 
@@ -64,9 +84,108 @@ final class Definitions
         }
 
         try {
-            return $compile();
+            $this->unfolded = 0;
+
+            try {
+                return $compile();
+            } catch (UnfoldingBudgetExceeded) {
+                $this->level = self::LEVELS;
+
+                try {
+                    return $compile();
+                } catch (Unproducible $leaf) {
+                    throw UnsupportedGeneration::forSchema(sprintf('recursive schema "%s" has no finite instance', $leaf->getMessage()));
+                }
+            }
         } finally {
             $this->defs = $outer;
+            $this->level = null;
+            $this->levels = [];
+        }
+    }
+
+    /**
+     * Whether the schema is to be done without where the one around it can: the
+     * root is past its levels, and a reference anywhere inside would unfold
+     * more of it. An optional member is left out then, a list stays empty, a
+     * nullable value is `null` and a union takes another branch, so that the
+     * value ends.
+     *
+     * @param array<array-key, mixed> $schema
+     */
+    public function isSpared(array $schema): bool
+    {
+        return $this->level === 0 && $this->refers($schema);
+    }
+
+    /**
+     * The longest list of such items: each unfolds its definitions anew.
+     *
+     * @param array<array-key, mixed> $items
+     * @param int<0, max> $minimum
+     * @param int<0, max> $maximum
+     * @return int<0, max>
+     */
+    public function atMost(array $items, int $minimum, int $maximum): int
+    {
+        return $this->level === null || !$this->refers($items) ? $maximum : min($maximum, max($minimum, self::LEVELLED_ITEMS));
+    }
+
+    /** @param array<array-key, mixed> $schema */
+    private function refers(array $schema): bool
+    {
+        if (isset($schema['$ref'])) {
+            return true;
+        }
+        foreach (array_keys($schema) as $keyword) {
+            if (is_array($schema[$keyword]) && $this->refers($schema[$keyword])) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    public function isLevelled(): bool
+    {
+        return $this->level !== null;
+    }
+
+    /**
+     * A def at the present level, compiled once for all the paths to it. At
+     * the last level a def that needs itself has no value there.
+     *
+     * @param callable(): ArbitraryInterface<mixed> $compile
+     * @return ArbitraryInterface<mixed>
+     */
+    public function levelled(string $name, callable $compile): ArbitraryInterface
+    {
+        $level = $this->level ?? 0;
+        $key = $level . ':' . $name;
+        if (isset($this->levels[$key])) {
+            return $this->levels[$key];
+        }
+        if (isset($this->closing[$name])) {
+            throw new Unproducible($name);
+        }
+        if ($level === 0) {
+            $this->closing[$name] = true;
+        }
+        $this->level = max(0, $level - 1);
+
+        try {
+            return $this->levels[$key] = $compile();
+        } finally {
+            $this->level = $level;
+            unset($this->closing[$name]);
+        }
+    }
+
+    /** Counts one more body compiled on a path of its own. */
+    private function unfold(): void
+    {
+        if (++$this->unfolded > self::UNFOLDING_BUDGET) {
+            throw new UnfoldingBudgetExceeded();
         }
     }
 
@@ -121,6 +240,7 @@ final class Definitions
      */
     public function bind(string $name, ?ArbitraryInterface $level, callable $compile): mixed
     {
+        $this->unfold();
         $this->bindings[$name] = $level;
 
         try {
