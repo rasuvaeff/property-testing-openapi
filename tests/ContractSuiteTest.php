@@ -789,7 +789,8 @@ final class ContractSuiteTest
     // Over 18 seeds each half-an-operation branch was drawn 14-15 times on
     // average and 5 at the least, and one run in the suite drew 2, so those
     // gates are 0.1% (2 cases).
-    #[Property(runs: 1550, generators: [ZooContracts::class, 'taggedCase'])]
+    // 0.28.0 brought 55 operations and 1650 runs.
+    #[Property(runs: 1650, generators: [ZooContracts::class, 'taggedCase'])]
     public function zooValidCasesPassTheBuiltInChecks(array $tagged): void
     {
         $key = $tagged['key'];
@@ -839,6 +840,9 @@ final class ContractSuiteTest
         if ($key === 'filters.query') {
             Classify::cover(condition: isset($case['querystring']), label: 'json querystring present', minPercent: 0.1);
             Classify::cover(condition: !isset($case['querystring']), label: 'json querystring absent', minPercent: 0.1);
+        }
+        if ($key === 'charges.list') {
+            Assert::true(is_array($case['query']['filter']['owner'] ?? null));
         }
         if ($key === 'enum.get') {
             Assert::same($case['path']['mode'], 'ok');

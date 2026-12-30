@@ -194,9 +194,8 @@ final class RequestReproducerTest
 
     /**
      * A redacted value keeps its shape. Replacing an object or a list with a
-     * bare string made the serializer refuse it — `deepObject` requires an
-     * object, the delimited styles a list — so `reproduce()` threw and the
-     * caller printed "(no reproducer: …)", removing the reproducer for exactly
+     * bare string made the serializer refuse it — the delimited styles require
+     * a list — so `reproduce()` threw and the caller printed "(no reproducer: …)", removing the reproducer for exactly
      * the failure it is needed on.
      */
     public function redactsAParameterWithoutLosingItsShape(): void
@@ -214,6 +213,21 @@ final class RequestReproducerTest
         // original had, which is a value the policy never promised to hide.
         Assert::string($curl)->contains(
             "curl -X GET '/shapes?filter%5Btoken%5D=%5Bredacted%5D&filter%5Bkind%5D=%5Bredacted%5D&tags=%5Bredacted%5D'",
+        );
+    }
+
+    /** Every leaf of a nested value is a secret, and one item stands for a list. */
+    public function redactsANestedParameterToItsLeaves(): void
+    {
+        $case = [
+            'operationKey' => 'shapes.get', 'path' => [], 'headers' => [], 'cookies' => [],
+            'query' => ['filter' => ['a' => [['x' => 's3cret', 'y' => 't'], ['x' => 'u']], 'b' => [], 'c' => 'v']],
+            'body' => null, 'misuse' => null,
+        ];
+
+        Assert::same(
+            $this->reproducer()->redact($case, new RedactionPolicy(queryParameters: ['filter']))['query'],
+            ['filter' => ['a' => [['x' => '[redacted]', 'y' => '[redacted]']], 'b' => [], 'c' => '[redacted]']],
         );
     }
 

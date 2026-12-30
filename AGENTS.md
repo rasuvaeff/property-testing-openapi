@@ -98,6 +98,21 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   members pass through untouched so the compiler still fails closed on them.
 - Parameters travel as text: `ParameterSchemas` strips OAS 3.0 `nullable`,
   `null` enum members and a `null` const at every nesting level.
+- `deepObject` is `Internal\DeepObjects`: the schema is narrowed so that every
+  container inside the value has a member (an empty one has no pair), and
+  `isCarried()` refuses what the schema cannot promise: a member name with a
+  bracket, and a string the contract would read as a number or a boolean at
+  that very leaf. Judge ambiguity per leaf (`SchemaBranches`), never per schema:
+  one `integer|string` union would otherwise refuse the dates of its
+  neighbours. Literals that spell another type are taken out of the schema
+  (`withoutSpelled()`), not left to the filter, which a long list exhausts; a
+  scalar definition replaces a reference to it for that (`withScalars()`), since
+  a shared one cannot be narrowed. A flat object of scalars keeps the older
+  path, so its draws did not move.
+- An optional member of an object is drawn even when it is absent, and
+  `ObjectMembers` never shrinks it: the candidates would all be the same
+  object. Keep the draw order (the presence, then the value), the corpus
+  depends on it.
 - Every unsatisfiable combination the compiler can recognise fails closed at
   compile time (`pattern` + asserted `format`, format length bands,
   `uniqueItems` over a finite domain including a bounded integer, `not.type`
@@ -105,7 +120,7 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   its siblings' properties, an exploded form object whose `minProperties` its
   declared properties cannot meet, `oneOf` over `integer`/`number` with no
   value to keep apart). Object cardinality is met by construction in
-  `ContainerArbitraries::objectValues()`, never by a count filter. Do not push
+  `ObjectMembers`, never by a count filter. Do not push
   such checks into `Gen::filter()`; a run-time `GenerationExhausted` is a
   defect here. Where a filter is unavoidable (a `pattern` on the path or
   header wire), probe it at compile time with the same retry budget and refuse
@@ -409,6 +424,15 @@ coincide once the earlier `minProperties`-versus-declared refusal has run;
 the `present ?? true` default on an optional that always carries `present`;
 and the `(path || header) && pattern` guard on the compile-time probe, whose
 widening only probes arbitraries no filter can exhaust.
+
+The `deepObject` wave (2026-12-30) adds: the `true` values of the lookup maps in
+`SchemaBranches`, read through `isset()` only, and the order inside its
+`isSchema()`, since an empty schema says nothing about a type or a member; in
+`ObjectMembers`, the string cast of a key, the default of `kept`, which is
+always there, the `kept` of a required member, and the `array_diff_key` before
+the drops (`pick()` keeps a required member whatever is dropped); in
+`FormBodies::withDeepObjects()`, the narrowing of `$defs`, which the filter
+repeats.
 
 ## The contract package is the other half of the oracle
 

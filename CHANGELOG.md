@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.28.0 — 2026-12-30
+
+`deepObject` past an object of scalars. Requires `openapi-contract` ^0.22,
+which reads it (#195). The Stripe document goes from 32 generated operations of 612 to
+611.
+
+- **Added:** a `deepObject` query parameter that is a list, a union, or nests
+  objects and lists. It used to be refused.
+- **Added:** `style: deepObject` in the `encoding` of a form body, and of a
+  form in an `in: querystring` parameter.
+- **Added:** document examples of such parameters.
+- **Changed:** a value in the `query` of a case may nest under `deepObject`:
+  its Psalm type is `QueryMap` now. The other maps are what they were. Code
+  that reads `query` as strings, lists and flat maps has to handle it.
+- **Changed:** a counterexample of an object shrinks in a different order: all
+  optional members go first, then one at a time, then the values. Members that
+  are not sent have no candidates. Minimising a body of a hundred optional
+  members took up to a minute and takes milliseconds. Generated cases are the
+  same for the same seed; a shrink path recorded in a corpus may not replay.
+
 ## 0.27.0 — 2026-12-29
 
 Checked against the published documents of GitHub (1307 operations) and Stripe

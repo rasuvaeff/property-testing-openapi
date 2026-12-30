@@ -259,7 +259,7 @@ final class RequestCaseArbitraryPartsTest
             ->withMessage('Unsupported OpenAPI schema generation for operation "op", query parameter "f": Parameter values must be scalar, arrays, or objects with scalar properties');
 
         (new RequestCaseArbitrary())->forOperation(new Operation(key: 'op', operationId: 'op', method: 'GET', path: '/op', parameters: [[
-            'name' => 'f', 'in' => 'query', 'required' => false, 'style' => 'deepObject', 'explode' => true, 'allowReserved' => false, 'schema' => $schema,
+            'name' => 'f', 'in' => 'query', 'required' => false, 'style' => 'form', 'explode' => true, 'allowReserved' => false, 'schema' => $schema,
         ]]));
     }
 

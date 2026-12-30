@@ -521,6 +521,11 @@ final readonly class NegativeRequestCaseArbitrary
         if ($location === 'querystring' || !is_string($invalid)) {
             throw new \LogicException('A querystring misuse needs a querystring value, and any other parameter misuse a wire string');
         }
+        if ($location === 'query') {
+            $case['query'][$target['name']] = $invalid;
+
+            return $case;
+        }
         $case[self::CASE_KEYS[$location]][$target['name']] = $invalid;
 
         return $case;

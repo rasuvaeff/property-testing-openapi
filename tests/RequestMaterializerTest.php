@@ -813,7 +813,7 @@ final class RequestMaterializerTest
         yield 'schema not an object' => [['type' => 'string'], ['a' => 'x'], [], InvalidCase::class, 'Form request body value must be an object'];
         yield 'value a list' => [$object, ['x', 'y'], [], InvalidCase::class, 'Form request body value must be an object'];
         yield 'integer-like keys out of order' => [$object, [5 => 'x', 3 => 'y'], [], InvalidCase::class, 'Form object keys must be strings'];
-        yield 'unsupported style' => [$object, ['a' => 'x'], ['a' => ['style' => 'deepObject']], UnsupportedGeneration::class, 'Unsupported form encoding for property "a"'];
+        yield 'unsupported style' => [$object, ['a' => 'x'], ['a' => ['style' => 'pipeDelimited']], UnsupportedGeneration::class, 'Unsupported form encoding for property "a"'];
         yield 'non-boolean explode' => [$object, ['a' => 'x'], ['a' => ['explode' => 'yes']], UnsupportedGeneration::class, 'Unsupported form encoding for property "a"'];
         yield 'array property not a list' => [$object, ['tags' => ['k' => 'v']], [], InvalidCase::class, 'Form array value must be a list'];
         yield 'object property not an object' => [$object, ['o' => 'text'], [], InvalidCase::class, 'Form object value must be an object'];

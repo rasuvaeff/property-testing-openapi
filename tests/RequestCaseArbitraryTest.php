@@ -2273,7 +2273,7 @@ final class RequestCaseArbitraryTest
 
     public static function unsupportedEncodingObjectProvider(): iterable
     {
-        yield 'form' => ['application/x-www-form-urlencoded', 'Unsupported OpenAPI schema generation for operation "login", request body "application/x-www-form-urlencoded": Form encoding supports only form style and boolean explode'];
+        yield 'form' => ['application/x-www-form-urlencoded', 'Unsupported OpenAPI schema generation for operation "login", request body "application/x-www-form-urlencoded": Form encoding supports only form and deepObject styles and boolean explode'];
         yield 'multipart' => ['multipart/form-data', 'Unsupported OpenAPI schema generation for operation "login", request body "multipart/form-data": Multipart encoding supports only form style'];
     }
 
@@ -2455,8 +2455,8 @@ final class RequestCaseArbitraryTest
         yield 'form schema not an object' => [['content' => [$form => ['schema' => ['type' => 'string']]]], 'Unsupported OpenAPI schema generation for operation "op", request body "application/x-www-form-urlencoded": Form request body schema must be an object'];
         yield 'form encoding is a list' => [['content' => [$form => ['schema' => $object, 'encoding' => [['style' => 'form']]]]], 'Unsupported OpenAPI schema generation for operation "op", request body "application/x-www-form-urlencoded": Form encoding must be an object'];
         yield 'form encoding entry is a list' => [['content' => [$form => ['schema' => $object, 'encoding' => ['a' => ['form']]]]], 'Unsupported OpenAPI schema generation for operation "op", request body "application/x-www-form-urlencoded": Form encoding entries must be objects'];
-        yield 'form encoding style' => [['content' => [$form => ['schema' => $object, 'encoding' => ['a' => ['style' => 'deepObject']]]]], 'Unsupported OpenAPI schema generation for operation "op", request body "application/x-www-form-urlencoded": Form encoding supports only form style and boolean explode'];
-        yield 'form encoding explode' => [['content' => [$form => ['schema' => $object, 'encoding' => ['a' => ['explode' => 'yes']]]]], 'Unsupported OpenAPI schema generation for operation "op", request body "application/x-www-form-urlencoded": Form encoding supports only form style and boolean explode'];
+        yield 'form encoding style' => [['content' => [$form => ['schema' => $object, 'encoding' => ['a' => ['style' => 'pipeDelimited']]]]], 'Unsupported OpenAPI schema generation for operation "op", request body "application/x-www-form-urlencoded": Form encoding supports only form and deepObject styles and boolean explode'];
+        yield 'form encoding explode' => [['content' => [$form => ['schema' => $object, 'encoding' => ['a' => ['explode' => 'yes']]]]], 'Unsupported OpenAPI schema generation for operation "op", request body "application/x-www-form-urlencoded": Form encoding supports only form and deepObject styles and boolean explode'];
         yield 'multipart schema not an object' => [['content' => [$multipart => ['schema' => ['type' => 'array']]]], 'Unsupported OpenAPI schema generation for operation "op", request body "multipart/form-data": Multipart request body schema must be an object'];
         yield 'multipart encoding is a list' => [['content' => [$multipart => ['schema' => $object, 'encoding' => [['style' => 'form']]]]], 'Unsupported OpenAPI schema generation for operation "op", request body "multipart/form-data": Multipart encoding must be an object'];
         yield 'multipart encoding with a non-string key' => [['content' => [$multipart => ['schema' => $object, 'encoding' => [7 => ['style' => 'form']]]]], 'Unsupported OpenAPI schema generation for operation "op", request body "multipart/form-data": Multipart encoding supports only form style'];
@@ -2562,7 +2562,7 @@ final class RequestCaseArbitraryTest
             'openapi' => '3.1.0',
             'paths' => ['/pets' => ['get' => [
                 'operationId' => 'pets.list',
-                'parameters' => [['name' => 'filter', 'in' => 'query', 'required' => true, 'style' => 'deepObject', 'schema' => ['type' => 'object', 'required' => ['a'], 'properties' => ['a' => ['type' => 'object', 'required' => ['b'], 'properties' => ['b' => ['type' => 'string']]]]]]],
+                'parameters' => [['name' => 'filter', 'in' => 'query', 'required' => true, 'schema' => ['type' => 'object', 'required' => ['a'], 'properties' => ['a' => ['type' => 'object', 'required' => ['b'], 'properties' => ['b' => ['type' => 'string']]]]]]],
                 'responses' => ['200' => []],
             ]]],
         ]);

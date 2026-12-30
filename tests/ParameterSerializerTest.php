@@ -227,11 +227,22 @@ final class ParameterSerializerTest
         Assert::same($serializer->serialize('value', [], 'simple', explode: false), '');
     }
 
-    public function rejectsADeepObjectListWithTheDeepObjectMessage(): void
+    /** @param string|array<array-key, mixed> $value */
+    #[DataProvider('deepObjectProvider')]
+    public function writesOnePairPerLeafOfADeepObject(string|array $value, string $wire): void
     {
-        Expect::exception(InvalidCase::class)->withMessage('deepObject parameters require an object value');
+        Assert::same(rawurldecode((new ParameterSerializer())->serialize('q', $value, 'deepObject', explode: true)), $wire);
+    }
 
-        (new ParameterSerializer())->serialize('value', ['item'], 'deepObject', explode: true);
+    public static function deepObjectProvider(): iterable
+    {
+        yield 'a bare value' => ['5', 'q=5'];
+        yield 'an empty bare value' => ['', 'q='];
+        yield 'a list' => [['a', 'b'], 'q[0]=a&q[1]=b'];
+        yield 'a list of objects' => [[['x' => '1', 'y' => '2'], ['x' => '3']], 'q[0][x]=1&q[0][y]=2&q[1][x]=3'];
+        yield 'nested objects' => [['a' => ['b' => ['c' => 'd']]], 'q[a][b][c]=d'];
+        yield 'a numeric member name' => [['2020' => ['7' => 'x']], 'q[2020][7]=x'];
+        yield 'empty containers have no pair' => [['a' => [], 'b' => ['c' => []], 'd' => 'e'], 'q[d]=e'];
     }
 
     /** @return iterable<string, array{string|list<string>|array<string, string>, string}> */
@@ -241,8 +252,9 @@ final class ParameterSerializerTest
         yield 'space object' => [['key' => 'value'], 'spaceDelimited'];
         yield 'pipe scalar' => ['value', 'pipeDelimited'];
         yield 'pipe object' => [['key' => 'value'], 'pipeDelimited'];
-        yield 'deep scalar' => ['value', 'deepObject'];
-        yield 'deep list' => [['value'], 'deepObject'];
+        yield 'deep non-string leaf' => [['a' => ['b' => 5]], 'deepObject'];
+        yield 'deep empty name' => [['' => 'x'], 'deepObject'];
+        yield 'deep name with a bracket' => [['a]' => 'x'], 'deepObject'];
         yield 'object non-string value' => [['key' => 42], 'simple'];
     }
 

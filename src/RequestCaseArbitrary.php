@@ -10,6 +10,7 @@ use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\AnyValue;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\DeepObjects;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\FormBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ListBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
@@ -52,6 +53,8 @@ final readonly class RequestCaseArbitrary
 
     private ParameterSchemas $parameterSchemas;
 
+    private DeepObjects $deepObjects;
+
     private RequestSchemas $requestSchemas;
 
     private FormBodies $forms;
@@ -74,6 +77,7 @@ final readonly class RequestCaseArbitrary
         $this->schemas = new SchemaArbitraryCompiler();
         $this->bodySchemas = new SchemaArbitraryCompiler(direction: SchemaDirection::Request);
         $this->parameterSchemas = new ParameterSchemas();
+        $this->deepObjects = new DeepObjects($this->parameterSchemas);
         $this->requestSchemas = new RequestSchemas();
     }
 
@@ -117,7 +121,7 @@ final readonly class RequestCaseArbitrary
 
     /**
      * @param 'path'|'query'|'header'|'cookie' $location
-     * @return ArbitraryInterface<array<string, string|list<string>|array<string, string>>>
+     * @return ArbitraryInterface<array<string, string|array<array-key, mixed>>>
      */
     private function location(Operation $operation, string $location): ArbitraryInterface
     {
@@ -130,16 +134,19 @@ final readonly class RequestCaseArbitrary
 
             try {
                 $schema = $this->parameterSchemas->forLocation($parameter['schema'], $location, $parameter['style']);
-                $this->assertFlatParameter($schema);
-                if ($parameter['style'] === 'deepObject' && !SchemaShape::isObject($schema)) {
-                    throw UnsupportedGeneration::forSchema('style "deepObject" carries an object, and the schema declares no object type');
-                }
-                $compiled = Gen::filter(
-                    $this->compilerFor($separator)->compile($parameter['required'] ? SchemaShape::nonEmpty($schema) : $schema),
-                    fn(mixed $value): bool => $this->isCarried($value, $schema),
-                );
-                if ($this->mentionsUnion($schema) && !Probe::yields($compiled)) {
-                    throw UnsupportedGeneration::forSchema(self::NOT_CARRIED);
+                $compiled = $this->isFlat($schema) && ($parameter['style'] !== 'deepObject' || SchemaShape::isObject($schema))
+                    ? Gen::filter(
+                        $this->compilerFor($separator)->compile($parameter['required'] ? SchemaShape::nonEmpty($schema) : $schema),
+                        fn(mixed $value): bool => $this->isCarried($value, $schema),
+                    )
+                    : null;
+                if (!$compiled instanceof ArbitraryInterface || ($this->mentionsUnion($schema) && !Probe::yields($compiled))) {
+                    if ($parameter['style'] !== 'deepObject') {
+                        throw UnsupportedGeneration::forSchema(self::NOT_CARRIED);
+                    }
+                    $shape[$parameter['name']] = $this->presence($this->deepObject($parameter['schema']), $parameter['required']);
+
+                    continue;
                 }
             } catch (UnsupportedGeneration $refusal) {
                 throw $refusal->inOperation($operation->key, sprintf('%s parameter "%s"', $location, $parameter['name']));
@@ -177,15 +184,39 @@ final readonly class RequestCaseArbitrary
                 $compiled,
                 fn(mixed $value): string|array => $this->wireValue($value, $schema),
             );
-            $shape[$parameter['name']] = $parameter['required']
-                ? Presence::included($value)
-                : Presence::optional($value);
+            $shape[$parameter['name']] = $this->presence($value, $parameter['required']);
         }
         if ($shape === []) {
             return Gen::constant([]);
         }
 
         return Gen::map(Gen::record($shape), fn(array $values): array => $this->includedValues($values));
+    }
+
+    /**
+     * @param ArbitraryInterface<string|array<array-key, mixed>> $value
+     * @return ArbitraryInterface<array{included: bool, value?: string|array<array-key, mixed>}>
+     */
+    private function presence(ArbitraryInterface $value, bool $isRequired): ArbitraryInterface
+    {
+        return $isRequired ? Presence::included($value) : Presence::optional($value);
+    }
+
+    /**
+     * A `deepObject` value that is more than an object of scalars.
+     *
+     * @param array<string, mixed> $schema
+     * @return ArbitraryInterface<string|array<array-key, mixed>>
+     */
+    private function deepObject(array $schema): ArbitraryInterface
+    {
+        $wire = $this->deepObjects->wireSchema($schema);
+        $compiled = Gen::filter($this->schemas->compile($wire), fn(mixed $value): bool => $this->deepObjects->isCarried($value, $wire, $wire));
+        if (!Probe::yields($compiled)) {
+            throw UnsupportedGeneration::forSchema('no value of the schema can be written as deepObject pairs');
+        }
+
+        return Gen::map($compiled, DeepObjects::wireValue(...));
     }
 
     /** @param array<string, mixed> $schema */
@@ -387,7 +418,7 @@ final readonly class RequestCaseArbitrary
 
     /**
      * @param array<array-key, mixed> $values
-     * @return array<string, string|list<string>|array<string, string>>
+     * @return array<string, string|array<array-key, mixed>>
      */
     private function includedValues(array $values): array
     {
@@ -408,64 +439,34 @@ final readonly class RequestCaseArbitrary
         return $result;
     }
 
-    /** @return string|list<string>|array<string, string> */
+    /** @return string|array<array-key, mixed> */
     private function parameterValue(mixed $value): string|array
     {
-        if (is_string($value)) {
-            return $value;
-        }
-        if (!is_array($value)) {
-            throw new \LogicException('Included parameter value has an invalid type');
-        }
-        if (array_is_list($value)) {
-            $list = [];
-            foreach ($value as $item) {
-                if (!is_string($item)) {
-                    throw new \LogicException('Included parameter list has an invalid shape');
-                }
-                $list[] = $item;
-            }
-
-            return $list;
-        }
-        // A case value's object keys are what a JSON object spells: a string,
-        // or the non-negative integer PHP normalizes a numeric member name
-        // to — never a negative int (psalm's `array-key` includes those).
-        /** @var array<int<0, max>|string, mixed> $value */
-        $object = [];
-        foreach (array_keys($value) as $key) {
-            if (!is_string($value[$key])) {
-                throw new \LogicException('Included parameter object has an invalid shape');
-            }
-            // A numeric member name arrives as an integer array key and stays
-            // one: it normalizes back wherever it is used as a key, and the
-            // serializer casts it where it becomes a string.
-            $object = array_replace($object, [$key => $value[$key]]);
+        if (!is_string($value) && !is_array($value)) {
+            throw new \LogicException('Included parameter value has an invalid shape');
         }
 
-        return $object;
+        return $value;
     }
 
     /**
      * A parameter value travels as text: a list of scalars or an object of
      * scalars at most. Whether a schema nests deeper is a fact of the
-     * document, so it is refused when the operation is compiled, not on the
-     * draw that first produces a nested value (#156).
+     * document, so it is decided when the operation is compiled, not on the
+     * draw that first produces a nested value (#156). `deepObject` is the one
+     * style that writes such a value.
      *
      * @param array<string, mixed> $schema
      */
-    private function assertFlatParameter(array $schema): void
+    private function isFlat(array $schema): bool
     {
-        $nested = match (true) {
+        return !match (true) {
             SchemaShape::isArray($schema) => $this->isNested($schema['items'] ?? null) || $this->anyNested($schema['prefixItems'] ?? null),
             SchemaShape::isObject($schema) => $this->anyNested($schema['properties'] ?? null)
                 || $this->isNested($schema['additionalProperties'] ?? null)
                 || $this->anyNested($schema['patternProperties'] ?? null),
             default => false,
         };
-        if ($nested) {
-            throw UnsupportedGeneration::forSchema(self::NOT_CARRIED);
-        }
     }
 
     private function anyNested(mixed $members): bool

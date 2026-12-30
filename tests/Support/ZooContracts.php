@@ -34,8 +34,8 @@ final class ZooContracts
         'composed.create', 'codes.create', 'nullableObjects.create', 'years.create', 'annotated.create',
         'parts.create', 'owners.create',
         'prices.create', 'batches.create', 'hosts.create', 'notes.create', 'blobs.put',
-        'animals.create', 'contacts.create', 'memos.create',
-        'reports.get', 'filters.query', 'lookups.get', 'sessions.get', 'documents.copy',
+        'animals.create', 'contacts.create', 'memos.create', 'charges.list', 'charges.create',
+        'reports.get', 'filters.query', 'audits.get', 'lookups.get', 'sessions.get', 'documents.copy',
         'imports.create', 'sequences.create', 'signals.create', 'bundles.create',
     ];
 
@@ -53,7 +53,7 @@ final class ZooContracts
      *
      * @var list<string>
      */
-    public const array MODERN_OPERATIONS = ['reports.get', 'filters.query', 'lookups.get', 'sessions.get', 'documents.copy', 'imports.create', 'sequences.create', 'signals.create', 'bundles.create'];
+    public const array MODERN_OPERATIONS = ['reports.get', 'filters.query', 'audits.get', 'lookups.get', 'sessions.get', 'documents.copy', 'imports.create', 'sequences.create', 'signals.create', 'bundles.create'];
 
     public static function contract(): Contract
     {
@@ -703,6 +703,43 @@ final class ZooContracts
                     ]]]],
                     'responses' => ['204' => []],
                 ]],
+                // `deepObject` past an object of scalars: a list, a union of
+                // a range and a bare value, and nesting, as Stripe writes
+                // them in a query string and in a form.
+                '/charges' => ['get' => [
+                    'operationId' => 'charges.list',
+                    'parameters' => [
+                        ['name' => 'expand', 'in' => 'query', 'style' => 'deepObject', 'explode' => true, 'schema' => ['type' => 'array', 'items' => ['type' => 'string', 'maxLength' => 5], 'maxItems' => 3]],
+                        ['name' => 'created', 'in' => 'query', 'style' => 'deepObject', 'explode' => true, 'schema' => ['anyOf' => [
+                            ['type' => 'object', 'additionalProperties' => false, 'properties' => ['gt' => ['type' => 'integer', 'minimum' => 0], 'lte' => ['type' => 'integer', 'minimum' => 0]]],
+                            ['type' => 'integer', 'minimum' => 0],
+                        ]]],
+                        ['name' => 'filter', 'in' => 'query', 'required' => true, 'style' => 'deepObject', 'explode' => true, 'schema' => ['type' => 'object', 'required' => ['owner'], 'additionalProperties' => false, 'properties' => [
+                            'owner' => ['type' => 'object', 'required' => ['id'], 'additionalProperties' => false, 'properties' => ['id' => ['type' => ['integer', 'string'], 'minimum' => 1, 'maxLength' => 4]]],
+                            'flags' => ['type' => 'array', 'items' => ['type' => 'boolean'], 'maxItems' => 2],
+                        ]]],
+                    ],
+                    'responses' => ['204' => []],
+                ], 'post' => [
+                    'operationId' => 'charges.create',
+                    'requestBody' => ['required' => true, 'content' => ['application/x-www-form-urlencoded' => [
+                        'schema' => ['type' => 'object', 'required' => ['amount', 'items'], 'additionalProperties' => false, 'properties' => [
+                            'amount' => ['type' => 'integer', 'minimum' => 1],
+                            'items' => ['type' => 'array', 'maxItems' => 2, 'items' => ['type' => 'object', 'required' => ['price'], 'additionalProperties' => false, 'properties' => [
+                                'price' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 5],
+                                'quantity' => ['type' => 'integer', 'minimum' => 1],
+                            ]]],
+                            'metadata' => ['anyOf' => [['type' => 'object', 'additionalProperties' => ['type' => 'string', 'maxLength' => 5]], ['type' => 'string', 'enum' => ['']]]],
+                            'origin' => ['$ref' => '#/components/schemas/Node'],
+                        ]],
+                        'encoding' => [
+                            'items' => ['style' => 'deepObject', 'explode' => true],
+                            'metadata' => ['style' => 'deepObject', 'explode' => true],
+                            'origin' => ['style' => 'deepObject', 'explode' => true],
+                        ],
+                    ]]],
+                    'responses' => ['204' => []],
+                ]],
             ],
             'components' => ['schemas' => ['Cat' => [
                 'type' => 'object',
@@ -851,6 +888,21 @@ final class ZooContracts
                         ],
                     ]]]]],
                     'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => ['type' => 'object', 'required' => ['q'], 'properties' => ['q' => ['type' => 'string', 'maxLength' => 5]]]]]],
+                    'responses' => ['204' => []],
+                ]],
+                // The same, with a member of the form in brackets.
+                '/audits' => ['get' => [
+                    'operationId' => 'audits.get',
+                    'parameters' => [['name' => 'criteria', 'in' => 'querystring', 'required' => true, 'content' => ['application/x-www-form-urlencoded' => [
+                        'schema' => ['type' => 'object', 'required' => ['where'], 'additionalProperties' => false, 'properties' => [
+                            'limit' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 100],
+                            'where' => ['type' => 'object', 'additionalProperties' => false, 'properties' => [
+                                'ids' => ['type' => 'array', 'items' => ['type' => 'integer', 'minimum' => 1], 'maxItems' => 2],
+                                'actor' => ['type' => 'object', 'required' => ['name'], 'additionalProperties' => false, 'properties' => ['name' => ['type' => 'string', 'maxLength' => 5]]],
+                            ]],
+                        ]],
+                        'encoding' => ['where' => ['style' => 'deepObject', 'explode' => true]],
+                    ]]]],
                     'responses' => ['204' => []],
                 ]],
                 // Text as the whole query string.

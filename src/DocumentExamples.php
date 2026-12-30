@@ -6,6 +6,7 @@ namespace Rasuvaeff\PropertyTesting\OpenApi;
 
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDialect;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\DeepObjects;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ListBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
@@ -87,7 +88,7 @@ final readonly class DocumentExamples
     }
 
     /**
-     * @return list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'raw'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}>
+     * @return list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, style: string, mediaType: string, encoding: 'json'|'form'|'raw'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}>
      */
     private function parts(Operation $operation): array
     {
@@ -116,6 +117,7 @@ final readonly class DocumentExamples
                 },
                 'name' => $parameter['name'],
                 'schema' => $parameter['schema'],
+                'style' => $parameter['style'],
                 'mediaType' => $isQueryString ? QueryStrings::mediaType($parameter) : '',
                 'encoding' => $isQueryString ? QueryStrings::encodingOf(QueryStrings::mediaType($parameter)) : 'json',
                 'unnamed' => $unnamed,
@@ -127,7 +129,7 @@ final readonly class DocumentExamples
     }
 
     /**
-     * @return null|array{location: 'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}
+     * @return null|array{location: 'body', name: string, schema: array<string, mixed>, style: string, mediaType: string, encoding: 'json'|'form'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}
      */
     private function bodyPart(Operation $operation): ?array
     {
@@ -173,6 +175,7 @@ final readonly class DocumentExamples
                 'location' => 'body',
                 'name' => $mediaType,
                 'schema' => $schema,
+                'style' => '',
                 'mediaType' => $mediaType,
                 'encoding' => $encoding,
                 'unnamed' => $unnamed,
@@ -234,7 +237,7 @@ final readonly class DocumentExamples
 
     /**
      * @param CaseData $base
-     * @param list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, mediaType: string, encoding: 'json'|'form'|'raw'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}> $parts
+     * @param list<array{location: 'path'|'query'|'headers'|'cookies'|'querystring'|'body', name: string, schema: array<string, mixed>, style: string, mediaType: string, encoding: 'json'|'form'|'raw'|'sequence', unnamed: null|array{value: mixed}, named: array<string, array{value: mixed}>}> $parts
      * @return CaseData
      */
     private function apply(array $base, array $parts, ?string $name): array
@@ -260,6 +263,13 @@ final readonly class DocumentExamples
                     throw new UnsupportedGeneration(sprintf('Example of parameter "%s" must be a string for media type "%s"', $part['name'], $part['mediaType']));
                 }
                 $case['querystring'] = ['name' => $part['name'], 'mediaType' => $part['mediaType'], 'encoding' => $part['encoding'], 'value' => $this->requestSchemas->value($example['value'], $part['schema'])];
+
+                continue;
+            }
+            if ($part['location'] === 'query') {
+                $case['query'] = array_merge($case['query'], [$part['name'] => $part['style'] === 'deepObject'
+                    ? DeepObjects::wireValue($example['value'])
+                    : $this->wireValue($example['value'], $part['schema'], $part['name'])]);
 
                 continue;
             }

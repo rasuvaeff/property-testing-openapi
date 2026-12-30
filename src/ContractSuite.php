@@ -30,8 +30,11 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
  * naming the missing key (#128). A valid case carries `misuse: null`, a
  * negative one the misuse it was built with. `querystring` is there only when
  * the operation declares such a parameter (OAS 3.2) and the case sends it.
+ * A `deepObject` query parameter may nest lists and objects to any depth; every
+ * leaf is a string, as everywhere else in a parameter.
  *
  * @psalm-type ParameterMap = array<string, string|list<string>|array<string, string>>
+ * @psalm-type QueryMap = array<string, string|array<array-key, mixed>>
  * @psalm-type PartData = array{name: string, value: string, encoding: 'text'|'base64', contentType: string, headers: array<string, string>}
  * @psalm-type BodyData = array{boundary?: string, encoding: 'form'|'json'|'multipart'|'raw'|'sequence', mediaType: string, parts?: list<PartData>, positional?: bool, value?: mixed}
  * @psalm-type QueryStringData = array{name: string, mediaType: string, encoding: 'form'|'json'|'raw', value: mixed}
@@ -39,7 +42,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
  * @psalm-type CaseData = array{
  *     operationKey: string,
  *     path: ParameterMap,
- *     query: ParameterMap,
+ *     query: QueryMap,
  *     headers: ParameterMap,
  *     cookies: ParameterMap,
  *     body: null|BodyData,
