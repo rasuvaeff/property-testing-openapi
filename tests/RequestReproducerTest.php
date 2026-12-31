@@ -216,6 +216,20 @@ final class RequestReproducerTest
         );
     }
 
+    public function redactsHeadersAndCookiesWithoutLosingTheirShape(): void
+    {
+        $case = [
+            'operationKey' => 'shapes.get', 'path' => [], 'query' => [],
+            'headers' => ['X-List' => ['a', 'b'], 'X-Map' => ['k' => 'a', 'l' => 'b'], 'X-None' => [], 'X-Open' => 'c'],
+            'cookies' => ['list' => ['a', 'b'], 'map' => ['k' => 'a', 'l' => 'b'], 'open' => 'c'],
+            'body' => null, 'misuse' => null,
+        ];
+        $redacted = $this->reproducer()->redact($case, new RedactionPolicy(headers: ['X-List', 'X-Map', 'X-None'], cookies: ['list', 'map']));
+
+        Assert::same($redacted['headers'], ['X-List' => ['[redacted]'], 'X-Map' => ['k' => '[redacted]', 'l' => '[redacted]'], 'X-None' => [], 'X-Open' => 'c']);
+        Assert::same($redacted['cookies'], ['list' => ['[redacted]'], 'map' => ['k' => '[redacted]', 'l' => '[redacted]'], 'open' => 'c']);
+    }
+
     /** Every leaf of a nested value is a secret, and one item stands for a list. */
     public function redactsANestedParameterToItsLeaves(): void
     {

@@ -237,7 +237,6 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   member apart by type or literals (`1` and `1.0` are one value) or forbidden
   in the other branch, or else a required member of the other that this branch
   leaves out by construction. A member one direction drops proves nothing.
-  The older proof by a tag goes first, so that its draws do not move.
   Never widen this to a filter that keeps values `SchemaCheck` accepts in one
   branch without recording why it terminates.
 - `examples/` is part of the public contract; every listed script must run.
