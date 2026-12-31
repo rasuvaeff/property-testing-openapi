@@ -5,10 +5,10 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 1.0.0 — 2026-12-31
 
 The stability release. The README states what a version number promises from here
-on ("Compatibility policy").
+on ("Compatibility policy"). Requires `rasuvaeff/openapi-contract` ^1.0.
 
 - **Changed:** methods that only the package itself calls are marked `@internal`:
   the factories of `CheckFailed`, `CoverageIncomplete`, `InvalidCase`,
@@ -18,7 +18,8 @@ on ("Compatibility policy").
 - **Fixed:** an undeclared member of a form or a query string is drawn from
   the schema in `additionalProperties`. Beside a `minProperties` the declared
   members meet, a required member that is not declared, or no declared member
-  at all, its type was lost and a valid case was refused by the contract.
+  at all, its type was lost and a valid case was refused by the contract
+  (#203).
 - **Changed:** a `oneOf` told apart by a tag where exactly one branch admits
   `null` may draw `null`, which is valid there; it was filtered out before.
 
