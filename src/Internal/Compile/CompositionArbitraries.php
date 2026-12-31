@@ -19,11 +19,18 @@ use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
  */
 final readonly class CompositionArbitraries
 {
+    /** A conjunction nested deeper than this is read by its own keywords. */
+    private const int CONJUNCTION_DEPTH = 8;
+
+    private UnionBranches $unions;
+
     public function __construct(
         private SchemaArbitraryCompiler $compiler,
         private SchemaFacts $facts,
         private Definitions $definitions,
-    ) {}
+    ) {
+        $this->unions = new UnionBranches($facts);
+    }
 
     /**
      * @param array<string, mixed> $schema
@@ -35,7 +42,6 @@ final readonly class CompositionArbitraries
             if (!array_key_exists($keyword, $schema)) {
                 continue;
             }
-            $this->assertNoCombinatorSiblings($schema, $keyword);
             $schemas = $this->schemaBranches($schema[$keyword], $keyword);
 
             if ($keyword === 'allOf') {
@@ -61,11 +67,15 @@ final readonly class CompositionArbitraries
 
                 return $this->definitions->inlining($inlined, fn(): ArbitraryInterface => $this->compiler->compile($this->mergeAllOf($schemas)));
             }
+            $siblings = $this->assertionsBeside($schema, $keyword);
+            if ($siblings !== []) {
+                return $this->distributed($keyword, $schemas, $siblings);
+            }
             $tagged = false;
             if ($keyword === 'oneOf' && !$this->areDisjoint($schemas) && !($tagged = $this->areTagged($schemas))) {
                 $numeric = $this->integerAndNumberBranches($schemas);
                 if ($numeric === null) {
-                    throw UnsupportedGeneration::forSchema('oneOf branches must be provably disjoint');
+                    return $this->separatedOneOf($schemas);
                 }
 
                 return $this->numericOneOf($schemas, $numeric[0], $numeric[1]);
@@ -73,6 +83,10 @@ final readonly class CompositionArbitraries
 
             $pairs = [];
             foreach ($schemas as $branch) {
+                if ($this->isLeftOut($branch, $schemas)) {
+                    continue;
+                }
+
                 try {
                     $pairs[] = [1, $this->compiler->compile($branch)];
                 } catch (Unproducible) {
@@ -83,24 +97,34 @@ final readonly class CompositionArbitraries
             if ($pairs === []) {
                 throw new Unproducible($keyword);
             }
-            if ($tagged) {
+            if ($tagged || ($keyword === 'oneOf' && count(array_filter($schemas, $this->unions->admitsNull(...))) > 1)) {
                 // The tag proves a drawn object valid against one branch only;
                 // a `null` carries no tag, and two nullable branches both
-                // admit it (#185). It is dropped, never judged: the filter
-                // terminates because every tagged branch is an object schema
-                // whose non-null draws carry the tag.
-                $kept = Gen::filter(Gen::frequency($pairs), static fn(mixed $value): bool => $value !== null);
-                if (!Probe::yields($kept)) {
-                    throw UnsupportedGeneration::forSchema('oneOf branches yield only null, which matches every nullable branch');
-                }
-
-                return $kept;
+                // admit it (#185).
+                return $this->withoutNull($pairs);
             }
 
             return Gen::frequency($pairs);
         }
 
         return null;
+    }
+
+    /**
+     * `null` is dropped, never judged: the filter terminates because every
+     * branch draws something else, which the probe confirms.
+     *
+     * @param non-empty-list<array{int, ArbitraryInterface<mixed>}> $pairs
+     * @return ArbitraryInterface<mixed>
+     */
+    private function withoutNull(array $pairs): ArbitraryInterface
+    {
+        $kept = Gen::filter(Gen::frequency($pairs), static fn(mixed $value): bool => $value !== null);
+        if (!Probe::yields($kept)) {
+            throw UnsupportedGeneration::forSchema('oneOf branches yield only null, which matches every nullable branch');
+        }
+
+        return $kept;
     }
 
     /**
@@ -405,7 +429,12 @@ final readonly class CompositionArbitraries
         $nullable = true;
         foreach ($branches as $branch) {
             if (array_key_exists('type', $branch) && array_key_exists('type', $merged) && $branch['type'] !== $merged['type']) {
-                throw UnsupportedGeneration::forSchema('allOf branches have conflicting types');
+                $types = $this->typesInCommon($merged['type'], $branch['type']);
+                if ($types === null || $types === []) {
+                    throw UnsupportedGeneration::forSchema('allOf branches have conflicting types');
+                }
+                $merged['type'] = count($types) === 1 ? $types[0] : $types;
+                $branch['type'] = $merged['type'];
             }
             if (($branch['nullable'] ?? false) !== true) {
                 $nullable = false;
@@ -457,7 +486,7 @@ final readonly class CompositionArbitraries
                     // conflict, and the first one stays (#153).
                     continue;
                 }
-                $merged[$key] = $this->intersectBound($key, $merged[$key], $branch[$key], $merged, $branch);
+                $merged[$key] = $key === 'enum' ? $this->commonLiterals($merged[$key], $branch[$key]) : $this->intersectBound($key, $merged[$key], $branch[$key], $merged, $branch);
 
                 continue;
             }
@@ -526,6 +555,22 @@ final readonly class CompositionArbitraries
         }
 
         return $properties;
+    }
+
+    /**
+     * The members both lists carry, in the order of the first.
+     *
+     * @return non-empty-list<mixed>
+     */
+    private function commonLiterals(mixed $left, mixed $right): array
+    {
+        $right = is_array($right) ? array_map(SchemaFacts::literalKey(...), $right) : [];
+        $common = array_values(array_filter(
+            is_array($left) ? $left : [],
+            static fn(mixed $member): bool => SchemaFacts::literalKey($member) !== null && in_array(SchemaFacts::literalKey($member), $right, strict: true),
+        ));
+
+        return $common === [] ? throw UnsupportedGeneration::forSchema('allOf constraint "enum" cannot be merged safely') : $common;
     }
 
     /**
@@ -721,7 +766,7 @@ final readonly class CompositionArbitraries
             $keys = [];
             /** @var mixed $value */
             foreach ($values as $value) {
-                $key = $this->tagKey($value);
+                $key = SchemaFacts::literalKey($value);
                 if ($key === null) {
                     continue 2;
                 }
@@ -740,32 +785,166 @@ final readonly class CompositionArbitraries
     }
 
     /**
-     * A tag value as JSON Schema compares it: `1` and `1.0` are one number.
-     * Only a scalar is a tag; two objects that are equal in any key order
-     * would read as two values here, and an unsound proof is worse than none.
+     * A branch that would unfold more definitions past the last level, beside
+     * one that would not.
+     *
+     * @param array<string, mixed> $branch
+     * @param list<array<string, mixed>> $branches
      */
-    private function tagKey(mixed $value): ?string
+    private function isLeftOut(array $branch, array $branches): bool
     {
-        if (is_float($value) && is_finite($value) && floor($value) === $value && abs($value) < 2 ** 53) {
-            $value = (int) $value;
-        }
-
-        return $value === null || is_scalar($value) ? serialize($value) : null;
+        return $this->definitions->isSpared($branch)
+            && array_filter($branches, fn(array $other): bool => !$this->definitions->isSpared($other)) !== [];
     }
 
-    /** @param array<string, mixed> $schema */
-    private function assertNoCombinatorSiblings(array $schema, string $keyword): void
+    /**
+     * What a union asserts beside its branches. OAS 3.0 reads `nullable` as
+     * part of `type`, so without one it says nothing; the directions are read
+     * by the object that holds the schema.
+     *
+     * @param array<string, mixed> $schema
+     * @return array<string, mixed>
+     */
+    private function assertionsBeside(array $schema, string $keyword): array
     {
-        if ($keyword === 'allOf') {
-            // Every sibling of `allOf` joins its conjunction.
-            return;
+        $siblings = Annotations::strip($schema);
+        unset($siblings[$keyword], $siblings['readOnly'], $siblings['writeOnly']);
+        if (!array_key_exists('type', $siblings)) {
+            unset($siblings['nullable']);
         }
-        foreach (array_keys($schema) as $name) {
-            if ($name === $keyword || Annotations::is($name)) {
+
+        return $siblings;
+    }
+
+    /**
+     * A union beside other assertions, as the union of the conjunctions: a
+     * value satisfies `{type, properties, anyOf: [a, b]}` exactly when it
+     * satisfies the rest together with `a` or with `b`. A branch of another
+     * type is left out, since no value satisfies both.
+     *
+     * @param list<array<string, mixed>> $branches
+     * @param array<string, mixed> $siblings
+     * @return ArbitraryInterface<mixed>
+     */
+    private function distributed(string $keyword, array $branches, array $siblings): ArbitraryInterface
+    {
+        [$branches, $inlined] = $this->inlineReferences($branches);
+        $merged = [];
+        foreach ($branches as $branch) {
+            if ($this->typesInCommon($siblings['type'] ?? null, $branch['type'] ?? null) !== []) {
+                $merged[] = $this->mergeAllOf([$siblings, $branch]);
+            }
+        }
+        if ($merged === []) {
+            throw UnsupportedGeneration::forSchema(sprintf('%s admits no value of the type declared beside it', $keyword));
+        }
+
+        return $this->definitions->inlining($inlined, fn(): ArbitraryInterface => $this->compiler->compile([$keyword => $merged]));
+    }
+
+    /**
+     * The types two schemas share, `null` when neither declares one: an
+     * integer is also a number.
+     *
+     * @return null|list<string>
+     */
+    private function typesInCommon(mixed $left, mixed $right): ?array
+    {
+        if ($left === null || $right === null) {
+            return $this->facts->types($left ?? $right);
+        }
+        $left = $this->facts->types($left) ?? [];
+        $right = $this->facts->types($right) ?? [];
+        $common = [];
+        foreach ([[$left, $right], [$right, $left]] as [$types, $others]) {
+            foreach ($types as $type) {
+                if (in_array($type, $others, strict: true) || ($type === 'integer' && in_array('number', $others, strict: true))) {
+                    $common[$type] = $type;
+                }
+            }
+        }
+
+        return array_values($common);
+    }
+
+    /**
+     * `oneOf` over branches that no single property tells apart: every pair
+     * is separated on its own, by a type, a literal, a member the other branch
+     * forbids, or a member the other branch requires and this one leaves out
+     * ({@see UnionBranches::separation()}). A value of one branch is then
+     * refused by every other, which is what `oneOf` asks, without a filter.
+     *
+     * @param list<array<string, mixed>> $branches
+     * @return ArbitraryInterface<mixed>
+     */
+    private function separatedOneOf(array $branches): ArbitraryInterface
+    {
+        $views = array_map($this->conjoined(...), $branches);
+        $pairs = [];
+        foreach ($branches as $index => $branch) {
+            $absent = [];
+            foreach ($views as $other => [$view]) {
+                if ($other === $index) {
+                    continue;
+                }
+                $names = $this->unions->separation($views[$index][0], $view);
+                if ($names === null) {
+                    throw UnsupportedGeneration::forSchema('oneOf branches must be provably disjoint');
+                }
+                $absent = [...$absent, ...$names];
+            }
+            if ($this->isLeftOut($branch, $branches)) {
                 continue;
             }
+            [$view, $inlined] = $views[$index];
 
-            throw UnsupportedGeneration::forSchema(sprintf('%s with sibling keyword "%s" is outside the supported subset', $keyword, $name));
+            try {
+                $pairs[] = [1, $absent === []
+                    ? $this->compiler->compile($branch)
+                    : $this->definitions->inlining($inlined, fn(): ArbitraryInterface => $this->compiler->objectWithout($view, $absent))];
+            } catch (Unproducible) {
+                // As in any other union, the leaf of a recursive def.
+            }
+        }
+        if ($pairs === []) {
+            throw new Unproducible('oneOf');
+        }
+
+        // A `null` carries no member to tell it by, and two branches admit it,
+        // whether both are drawn from or not.
+        $nullable = array_filter($views, fn(array $view): bool => $this->unions->admitsNull($view[0]));
+
+        return count($nullable) > 1 ? $this->withoutNull($pairs) : Gen::frequency($pairs);
+    }
+
+    /**
+     * The branch with its references and its `allOf` put together, for the
+     * proof to read, and the definitions that went into it. A conjunction that
+     * cannot be merged is read by what stands beside it.
+     *
+     * @param array<string, mixed> $branch
+     * @return array{array<string, mixed>, list<string>}
+     */
+    private function conjoined(array $branch, int $depth = 0): array
+    {
+        [$branches, $inlined] = $this->inlineReferences([$branch]);
+        $branch = $branches[0] ?? $branch;
+        if (!array_key_exists('allOf', $branch) || $depth > self::CONJUNCTION_DEPTH) {
+            return [$branch, $inlined];
+        }
+        $rest = Annotations::strip($branch);
+        unset($rest['allOf']);
+        $members = [];
+        foreach ($this->schemaBranches($branch['allOf'], 'allOf') as $member) {
+            [$member, $names] = $this->conjoined($member, $depth + 1);
+            $members[] = $member;
+            $inlined = [...$inlined, ...$names];
+        }
+
+        try {
+            return [$this->mergeAllOf($rest === [] ? $members : [...$members, $rest]), array_values(array_unique($inlined))];
+        } catch (UnsupportedGeneration) {
+            return [$branch, []];
         }
     }
 }

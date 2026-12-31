@@ -34,7 +34,7 @@ final class ZooContracts
         'composed.create', 'codes.create', 'nullableObjects.create', 'years.create', 'annotated.create',
         'parts.create', 'owners.create',
         'prices.create', 'batches.create', 'hosts.create', 'notes.create', 'blobs.put',
-        'animals.create', 'contacts.create', 'memos.create', 'charges.list', 'charges.create',
+        'animals.create', 'contacts.create', 'memos.create', 'charges.list', 'charges.create', 'parties.create', 'notes.put',
         'reports.get', 'filters.query', 'audits.get', 'lookups.get', 'sessions.get', 'documents.copy',
         'imports.create', 'sequences.create', 'signals.create', 'bundles.create',
     ];
@@ -45,7 +45,7 @@ final class ZooContracts
      *
      * @var list<string>
      */
-    public const array LEGACY_OPERATIONS = ['search.get', 'narrowed.create', 'bounded.create', 'owners.create'];
+    public const array LEGACY_OPERATIONS = ['search.get', 'narrowed.create', 'bounded.create', 'owners.create', 'notes.put'];
 
     /**
      * The operations declared by the OAS 3.2 document: what the version added
@@ -740,6 +740,27 @@ final class ZooContracts
                     ]]],
                     'responses' => ['204' => []],
                 ]],
+                // A union beside other assertions, and `oneOf` branches apart by what they require.
+                '/parties' => ['post' => [
+                    'operationId' => 'parties.create',
+                    'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => [
+                        'type' => 'object',
+                        'required' => ['contact', 'role'],
+                        'properties' => [
+                            'contact' => [
+                                'type' => 'object',
+                                'properties' => ['email' => ['type' => 'string', 'maxLength' => 5], 'phone' => ['type' => 'string', 'maxLength' => 5]],
+                                'additionalProperties' => false,
+                                'anyOf' => [['required' => ['email']], ['required' => ['phone']]],
+                            ],
+                            'role' => ['oneOf' => [
+                                ['type' => 'object', 'required' => ['login'], 'properties' => ['login' => ['type' => 'string', 'maxLength' => 5], 'id' => ['type' => 'integer']]],
+                                ['type' => 'object', 'required' => ['slug'], 'properties' => ['slug' => ['type' => 'string', 'maxLength' => 5], 'login' => ['type' => 'string', 'maxLength' => 5]]],
+                            ]],
+                        ],
+                    ]]]],
+                    'responses' => ['204' => []],
+                ]],
             ],
             'components' => ['schemas' => ['Cat' => [
                 'type' => 'object',
@@ -791,7 +812,19 @@ final class ZooContracts
     {
         return [
             'openapi' => '3.0.3',
-            'paths' => ['/search/{scope}' => ['get' => [
+            'paths' => ['/notes' => ['put' => [
+                'operationId' => 'notes.put',
+                'requestBody' => ['required' => true, 'content' => ['application/json' => ['schema' => [
+                    'type' => 'object',
+                    'required' => ['owner', 'note'],
+                    'additionalProperties' => false,
+                    'properties' => [
+                        'owner' => ['nullable' => true, 'anyOf' => [['type' => 'string', 'maxLength' => 4], ['type' => 'object', 'required' => ['id'], 'properties' => ['id' => ['type' => 'integer']]]]],
+                        'note' => ['oneOf' => [['type' => 'string', 'nullable' => true, 'maxLength' => 4], ['type' => 'integer', 'nullable' => true]]],
+                    ],
+                ]]]],
+                'responses' => ['204' => []],
+            ]], '/search/{scope}' => ['get' => [
                 'operationId' => 'search.get',
                 'parameters' => [
                     ['name' => 'scope', 'in' => 'path', 'required' => true, 'schema' => ['type' => 'string', 'nullable' => true, 'enum' => ['all', 'mine', null]]],

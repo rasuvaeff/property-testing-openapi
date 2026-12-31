@@ -34,7 +34,8 @@ final readonly class ContainerArbitraries
     public function __construct(
         private SchemaArbitraryCompiler $compiler,
         private SchemaFacts $facts,
-        private ?SchemaDirection $direction = null,
+        private ?SchemaDirection $direction,
+        private Definitions $definitions,
     ) {}
 
     /**
@@ -55,6 +56,11 @@ final readonly class ContainerArbitraries
         $max = $this->facts->budgeted($schema, 'maxItems', $min, self::MAX_COLLECTION_SIZE);
         if ($min > $max) {
             throw UnsupportedGeneration::forSchema('minItems exceeds maxItems or the generation budget');
+        }
+
+        $max = $this->definitions->atMost($items, $min, $max);
+        if ($min === 0 && $this->definitions->isSpared($items)) {
+            return Gen::constant(value: []);
         }
 
         try {
@@ -266,6 +272,11 @@ final readonly class ContainerArbitraries
             }
             $requiredNames[$name] = true;
         }
+        $additional = $this->facts->additionalPropertiesSchema($schema);
+        if (!array_key_exists('additionalProperties', $schema) && array_key_exists('unevaluatedProperties', $schema)) {
+            $additional = $this->subschema($schema['unevaluatedProperties'], 'unevaluatedProperties');
+        }
+        $properties = $this->withRequiredMembers($properties, $requiredNames, $patterns, $additional);
         [$shape, $reserved, $requiredNames] = $this->declaredMembers($properties, $patterns, $propertyNames, $requiredNames, $excluded);
         // The generation budget bounds what the generator adds, not what the
         // document declares: as a cap on declared members it refused an object
@@ -276,10 +287,6 @@ final readonly class ContainerArbitraries
             throw UnsupportedGeneration::forSchema('required properties exceed maxProperties');
         }
 
-        $additional = $this->facts->additionalPropertiesSchema($schema);
-        if (!array_key_exists('additionalProperties', $schema) && array_key_exists('unevaluatedProperties', $schema)) {
-            $additional = $this->subschema($schema['unevaluatedProperties'], 'unevaluatedProperties');
-        }
         if ($additional === false && $patternArbitraries === [] && $minProperties > count($shape)) {
             throw UnsupportedGeneration::forSchema('minProperties requires additional properties, but additionalProperties is false');
         }
@@ -371,6 +378,32 @@ final readonly class ContainerArbitraries
     }
 
     /**
+     * The declared properties and, behind them, every required member the
+     * document names and does not describe: `additionalProperties` says what
+     * it may be, or the patterns its name matches do.
+     *
+     * @param Schema $properties
+     * @param array<string, true> $requiredNames
+     * @param array<string, Schema> $patterns
+     * @param Subschema $additional
+     * @return Schema
+     */
+    private function withRequiredMembers(array $properties, array $requiredNames, array $patterns, bool|array $additional): array
+    {
+        foreach (array_keys($requiredNames) as $name) {
+            if (array_key_exists($name, $properties)) {
+                continue;
+            }
+            $isMatched = array_filter(array_keys($patterns), fn(string $pattern): bool => $this->regexMatches($pattern, $name)) !== [];
+            if ($isMatched || $additional !== false) {
+                $properties[$name] = $isMatched || is_bool($additional) ? [] : $additional;
+            }
+        }
+
+        return $properties;
+    }
+
+    /**
      * The arbitrary of every declared property this direction sends, each
      * under its own schema and the `patternProperties` its name matches, an
      * optional one behind a presence choice; the names no extra member may
@@ -413,6 +446,11 @@ final readonly class ContainerArbitraries
                 continue;
             }
 
+            if (!isset($requiredNames[$name]) && $this->definitions->isSpared($property)) {
+                $reserved[$name] = true;
+
+                continue;
+            }
             $applicable = [$property];
             foreach ($patterns as $pattern => $patternSchema) {
                 if ($this->regexMatches($pattern, $name)) {
@@ -434,7 +472,7 @@ final readonly class ContainerArbitraries
         }
         foreach (array_keys($requiredNames) as $name) {
             if (!array_key_exists($name, $shape)) {
-                throw UnsupportedGeneration::forSchema('required properties without a schema are not supported');
+                throw UnsupportedGeneration::forSchema('a required member is neither declared nor admitted by additionalProperties');
             }
         }
 

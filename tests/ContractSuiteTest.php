@@ -789,8 +789,10 @@ final class ContractSuiteTest
     // Over 18 seeds each half-an-operation branch was drawn 14-15 times on
     // average and 5 at the least, and one run in the suite drew 2, so those
     // gates are 0.1% (2 cases).
-    // 0.28.0 brought 55 operations and 1650 runs.
-    #[Property(runs: 1650, generators: [ZooContracts::class, 'taggedCase'])]
+    // 0.28.0 brought 59 operations and 1650 runs, 0.29.0 61 and 1750. The one
+    // gate still at 1.0% was more than half of what an operation gets by then
+    // (1.6%) and landed on 16 of 1650, so it is a third of it like the rest.
+    #[Property(runs: 1750, generators: [ZooContracts::class, 'taggedCase'])]
     public function zooValidCasesPassTheBuiltInChecks(array $tagged): void
     {
         $key = $tagged['key'];
@@ -806,7 +808,7 @@ final class ContractSuiteTest
         if ($key === 'strings.get') {
             $key1 = $case['path']['key'];
             Assert::true(is_string($key1) && $key1 !== '' && !str_contains($key1, '/') && !str_contains($key1, '\\'));
-            Classify::cover(condition: is_string($key1) && preg_match('/[^\x20-\x7e]/', $key1) === 1, label: 'non-ASCII path key', minPercent: 1.0);
+            Classify::cover(condition: is_string($key1) && preg_match('/[^\x20-\x7e]/', $key1) === 1, label: 'non-ASCII path key', minPercent: 0.5);
             $tags = $case['path']['tag'];
             Assert::true(is_array($tags) && $tags !== []);
             foreach (is_array($tags) ? $tags : [] as $tag) {
@@ -840,6 +842,13 @@ final class ContractSuiteTest
         if ($key === 'filters.query') {
             Classify::cover(condition: isset($case['querystring']), label: 'json querystring present', minPercent: 0.1);
             Classify::cover(condition: !isset($case['querystring']), label: 'json querystring absent', minPercent: 0.1);
+        }
+        if ($key === 'parties.create') {
+            $value = $case['body']['value'];
+            Classify::cover(condition: isset($value['contact']['email']), label: 'contact by email', minPercent: 0.1);
+            Classify::cover(condition: !isset($value['contact']['email']), label: 'contact by phone', minPercent: 0.1);
+            Classify::cover(condition: isset($value['role']['slug']), label: 'role by slug', minPercent: 0.1);
+            Classify::cover(condition: !isset($value['role']['slug']), label: 'role by login', minPercent: 0.1);
         }
         if ($key === 'charges.list') {
             Assert::true(is_array($case['query']['filter']['owner'] ?? null));

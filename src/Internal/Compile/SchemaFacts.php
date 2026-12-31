@@ -18,6 +18,20 @@ use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 final readonly class SchemaFacts
 {
     /**
+     * A literal as JSON Schema compares it: `1` and `1.0` are one number.
+     * Only a scalar has a key; two objects that are equal in any key order
+     * would read as two values here, and an unsound proof is worse than none.
+     */
+    public static function literalKey(mixed $value): ?string
+    {
+        if (is_float($value) && is_finite($value) && floor($value) === $value && abs($value) < 2 ** 53) {
+            $value = (int) $value;
+        }
+
+        return $value === null || is_scalar($value) ? serialize($value) : null;
+    }
+
+    /**
      * @return list<string>|null
      */
     public function types(mixed $value): ?array

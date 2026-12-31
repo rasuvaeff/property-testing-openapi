@@ -162,19 +162,37 @@ final readonly class JsonBodyEncoder
                 $branch = $this->dereference($branch['$ref'], $defs);
             }
             $branch = $this->encodingSchema($branch, $value, $defs);
-            foreach (['type', 'items', 'prefixItems'] as $keyword) {
-                if (!array_key_exists($keyword, $schema) && array_key_exists($keyword, $branch)) {
-                    $schema = [...$schema, $keyword => $branch[$keyword]];
-                }
-            }
-            if (is_array($branch['properties'] ?? null)) {
-                $properties = CaseMaps::memberMap($schema['properties'] ?? [], 'Object properties must be an object');
-                $members = CaseMaps::memberMap($branch['properties'], 'Object properties must be an object');
-                $schema['properties'] = array_replace($properties, $members);
-            }
+            $schema = $this->shapedBy($schema, $branch, ['type', 'items', 'prefixItems']);
+        }
+        if (is_array($value) && (SchemaShape::isArray($schema) || SchemaShape::isObject($schema))) {
+            // A union beside a shape of its own adds the members of the branch
+            // the value was drawn from.
+            $union = $this->branchFor(array_intersect_key($schema, ['anyOf' => true, 'oneOf' => true]), $value, $defs);
+            $schema = $union === null ? $schema : $this->shapedBy($schema, $union, ['items', 'prefixItems', 'additionalProperties']);
         }
 
         return $schema;
+    }
+
+    /**
+     * The schema with what a schema beside it says about the members.
+     *
+     * @param array<string, mixed> $schema
+     * @param array<string, mixed> $other
+     * @param list<string> $keywords taken where the schema lacks them
+     * @return array<string, mixed>
+     */
+    private function shapedBy(array $schema, array $other, array $keywords): array
+    {
+        $schema += array_intersect_key($other, array_fill_keys($keywords, value: true));
+        if (is_array($other['properties'] ?? null)) {
+            $properties = CaseMaps::memberMap($schema['properties'] ?? [], 'Object properties must be an object');
+            $members = CaseMaps::memberMap($other['properties'], 'Object properties must be an object');
+            $schema['properties'] = array_replace($properties, $members);
+        }
+        $required = [...CaseMaps::arrayOf($schema['required'] ?? null), ...CaseMaps::arrayOf($other['required'] ?? null)];
+
+        return $required === [] ? $schema : array_merge($schema, ['required' => $required]);
     }
 
     /**
@@ -317,6 +335,9 @@ final readonly class JsonBodyEncoder
             $member = $this->dereference($member['$ref'], $defs);
         }
         $member = $this->encodingSchema($member, $value, $defs);
+        if (!SchemaShape::isArray($member) && !SchemaShape::isObject($member)) {
+            $member = $this->branchFor($member, $value, $defs) ?? $member;
+        }
         if (SchemaShape::isArray($member)) {
             $arrays[] = $member;
         }

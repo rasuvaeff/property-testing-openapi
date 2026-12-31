@@ -109,6 +109,17 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   scalar definition replaces a reference to it for that (`withScalars()`), since
   a shared one cannot be narrowed. A flat object of scalars keeps the older
   path, so its draws did not move.
+- Assertions beside `anyOf`/`oneOf` are distributed into the branches through
+  the `allOf` merge, never filtered. `nullable` without a `type` beside it is
+  dropped: the contract does not read it either.
+- `Definitions` has two modes. Every path unfolds its own definitions until a
+  root has compiled `UNFOLDING_BUDGET` bodies; past it the root is compiled
+  again level by level, each definition once per level. The mode is chosen by
+  the document, so draws of a root under the budget do not move: a root of the
+  GitHub document that generated before 0.29.0 took at most 340 bodies, and no
+  draw of the Stripe one moved. Lowering the budget moves draws. `isSpared()` is what
+  ends a value at the last level: check it at every new place that can do
+  without a sub-schema.
 - An optional member of an object is drawn even when it is absent, and
   `ObjectMembers` never shrinks it: the candidates would all be the same
   object. Keep the draw order (the presence, then the value), the corpus
@@ -214,11 +225,14 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   are drawn beside JSON, form and multipart ones (a deliberate draw shift);
   a raw media type whose schema is refused is skipped beside another body,
   never refusing an operation that generated.
-- A `oneOf` over objects is disjoint only by proof: every branch requires one
-  property pinned by scalar `const`/`enum` values no two branches share
-  (`1` and `1.0` are one value). Never widen this to a filter that keeps
-  values `SchemaCheck` accepts in one branch without recording why it
-  terminates.
+- A `oneOf` over objects is disjoint only by proof, pair by pair
+  (`Internal\Compile\UnionBranches`): a tag every branch requires, a required
+  member apart by type or literals (`1` and `1.0` are one value) or forbidden
+  in the other branch, or else a required member of the other that this branch
+  leaves out by construction. A member one direction drops proves nothing.
+  The older proof by a tag goes first, so that its draws do not move.
+  Never widen this to a filter that keeps values `SchemaCheck` accepts in one
+  branch without recording why it terminates.
 - `examples/` is part of the public contract; every listed script must run.
 - CI actions stay SHA-pinned with read-only permissions and checkout
   credentials disabled.
@@ -433,6 +447,14 @@ always there, the `kept` of a required member, and the `array_diff_key` before
 the drops (`pick()` keeps a required member whatever is dropped); in
 `FormBodies::withDeepObjects()`, the narrowing of `$defs`, which the filter
 repeats.
+
+The union wave (2026-12-31) adds, in `Definitions::levelled()`, the default of
+`$level` (nothing calls it outside the levelled mode), the spelling of the memo
+key, the value of the `closing` map, and `$level - 2` while `LEVELS` is 1; in
+`CompositionArbitraries`, one weight of a pair, one step of the conjunction
+depth, and `array_values()` over lists read by value only; in `JsonBodyEncoder`,
+which keywords of the schema reach `branchFor()`, since a typed schema has no
+other union to offer.
 
 ## The contract package is the other half of the oracle
 
