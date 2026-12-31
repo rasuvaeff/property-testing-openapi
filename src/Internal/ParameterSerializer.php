@@ -13,7 +13,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 final readonly class ParameterSerializer
 {
     /**
-     * @param string|list<string>|array<string, string> $value
+     * @param string|array<array-key, mixed> $value nested only under `deepObject`
      * @param bool $percentEncoded whether this wire escapes a value at all. A
      *        path and a query do; a header does not — HTTP reads a field value
      *        as opaque octets, and the validator reads it as sent
@@ -31,6 +31,13 @@ final readonly class ParameterSerializer
             throw new UnsupportedGeneration(sprintf('Only the simple style is emitted verbatim, not "%s"', $style));
         }
 
+        if ($style === 'deepObject') {
+            return $this->deepObject($name, $value, $allowReserved);
+        }
+        if (is_array($value)) {
+            $value = array_is_list($value) ? $this->list($value) : $this->object($value);
+        }
+
         return match ($style) {
             'simple' => $this->simple($value, $explode, ',', $allowReserved, keepEncoded: ',', percentEncoded: $percentEncoded),
             'label' => '.' . $this->simple($value, $explode, $explode ? '.' : ',', $allowReserved, encodeDots: true, keepEncoded: ','),
@@ -39,7 +46,6 @@ final readonly class ParameterSerializer
             'cookie' => $this->cookie($name, $value, $explode),
             'spaceDelimited' => $this->delimited($name, $value, ' ', '%20', $allowReserved),
             'pipeDelimited' => $this->delimited($name, $value, '|', '|', $allowReserved),
-            'deepObject' => $this->deepObject($name, $value, $allowReserved),
             default => throw new UnsupportedGeneration(sprintf('Unsupported parameter style "%s"', $style)),
         };
     }
@@ -119,7 +125,7 @@ final readonly class ParameterSerializer
      * Matrix segments are separated by ";" and its unexploded forms join with
      * ",", so neither may come back raw however permissive `allowReserved` is.
      *
-     * @param string|list<string>|array<string, string> $value
+     * @param string|array<array-key, string> $value
      */
     private function matrix(string $name, string|array $value, bool $explode, bool $allowReserved): string
     {
@@ -147,7 +153,7 @@ final readonly class ParameterSerializer
         return implode('', $parts);
     }
 
-    /** @param string|list<string>|array<string, string> $value */
+    /** @param string|array<array-key, string> $value */
     private function form(string $name, string|array $value, bool $explode, bool $allowReserved, string $pairSeparator): string
     {
         if (is_string($value)) {
@@ -183,7 +189,7 @@ final readonly class ParameterSerializer
      * there, and whitespace at either end is stripped by the reader, so such
      * a value is refused rather than sent as another one.
      *
-     * @param string|list<string>|array<string, string> $value
+     * @param string|array<array-key, string> $value
      */
     private function cookie(string $name, string|array $value, bool $explode): string
     {
@@ -219,7 +225,7 @@ final readonly class ParameterSerializer
     }
 
     /**
-     * @param string|list<string>|array<string, string> $value
+     * @param string|array<array-key, string> $value
      * @param non-empty-string $delimiter the separator as the value reads it
      * @param non-empty-string $wireDelimiter the separator as it goes on the wire;
      *        a raw space is not a legal URI character, so it travels encoded
@@ -241,21 +247,31 @@ final readonly class ParameterSerializer
         return $this->pair($name, implode($wireDelimiter, array_map(fn(string $item): string => $this->encode($item, $allowReserved), $items)), $allowReserved, valueIsEncoded: true);
     }
 
-    /** @param string|list<string>|array<string, string> $value */
+    /**
+     * One pair per leaf; an empty container has none, at any depth.
+     *
+     * @param string|array<array-key, mixed> $value
+     */
     private function deepObject(string $name, string|array $value, bool $allowReserved): string
     {
-        // PHP represents both an empty object and an empty list as `[]`. An
-        // empty deepObject has no pairs on the wire, so preserve it as the
-        // valid empty object rather than rejecting it as a list.
-        if (is_string($value) || ($value !== [] && array_is_list($value))) {
-            throw new InvalidCase('deepObject parameters require an object value');
+        if (is_string($value)) {
+            return $this->pair($name, $value, $allowReserved);
         }
-
-        /** @var array<array-key, mixed> $value */
-
         $parts = [];
-        foreach ($this->object($value) as $key => $item) {
-            $parts[] = $this->pair($name . '[' . $key . ']', $item, $allowReserved);
+        foreach (array_keys($value) as $key) {
+            // `name[]` would append, and a list of objects written so falls
+            // apart into one item per member: the index is always spelled.
+            if ($key === '' || strpbrk((string) $key, '[]') !== false) {
+                throw new InvalidCase(sprintf('deepObject member name "%s" cannot be written in brackets', $key));
+            }
+            $member = $value[$key];
+            if (!is_string($member) && !is_array($member)) {
+                throw new InvalidCase('deepObject parameter members must be strings, lists or objects');
+            }
+            $pairs = $this->deepObject($name . '[' . $key . ']', $member, $allowReserved);
+            if ($pairs !== '') {
+                $parts[] = $pairs;
+            }
         }
 
         return implode('&', $parts);

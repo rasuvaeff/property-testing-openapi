@@ -24,7 +24,7 @@ before it reaches a transport.
 
 - PHP 8.3 – 8.6
 - `ext-mbstring`
-- `rasuvaeff/openapi-contract` ^0.21.1 and `rasuvaeff/property-testing-core` ^1.0
+- `rasuvaeff/openapi-contract` ^0.22 and `rasuvaeff/property-testing-core` ^1.0
 - `psr/http-message`, `psr/http-factory` and `psr/http-server-handler`
   implementations — a PSR-17 factory materializes requests, and `ContractSuite`
   drives a PSR-15 handler in process
@@ -192,6 +192,24 @@ parameters and request bodies are always present; optional parameters and JSON
 bodies take both present and absent branches. It does not include security
 credentials and can therefore be persisted by the property corpus.
 
+### `deepObject`
+
+A query parameter with `style: deepObject`, and a form property whose
+`encoding` names that style, may hold lists, nested objects and unions, as the
+Stripe document writes them:
+
+| Value | On the wire |
+|---|---|
+| `['a', 'b']` | `expand[0]=a&expand[1]=b` |
+| `['gt' => '5']` or `'5'` (a union) | `created[gt]=5` or `created=5` |
+| `[['price' => 'p', 'quantity' => 2]]` | `items[0][price]=p&items[0][quantity]=2` |
+
+In `query` every leaf is a string, at any depth; a form keeps its logical
+values. Three things have no pair of their own and are not generated: an empty
+list or object inside a value, a member whose name is empty or has a bracket in
+it, and a string that would be read as a number or a boolean because the schema
+allows both there. A multipart part in this style is refused.
+
 ### OpenAPI 3.2
 
 - **`in: querystring`** — the whole query string as one value. It is generated
@@ -250,7 +268,7 @@ or object header — a comma is dropped, and a header no member of which can
 be sent is refused at compile time. A path or header `pattern` none of whose
 strings survives the wire is refused at compile time too, and a query `+`
 stays `%2B` under `allowReserved` (a raw plus is a space to every reader).
-A form property with an exploded object schema is generated without
+A `form`-style property with an exploded object schema is generated without
 undeclared members, since its flat pairs can carry only the declared ones.
 
 An empty array or object has no form-style wire form (RFC 6570 treats it as
@@ -460,8 +478,7 @@ compiling (`Unsupported OpenAPI schema generation for operation "pets.list",
 query parameter "limit": minLength exceeds maxLength`). The refusal is raised
 by `forOperation()`, never by a later draw: a part media type the generator
 cannot write, a part `Content-Type` or header no HTTP field can carry, a
-parameter nesting an object or a list, a `deepObject` parameter whose schema
-is not an object, and a response header declared as an
+parameter of any style but `deepObject` nesting an object or a list, and a response header declared as an
 object are all known from the document.
 
 ### Exceptions

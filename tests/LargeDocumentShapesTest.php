@@ -84,9 +84,6 @@ final class LargeDocumentShapesTest
     public static function refusedParameterProvider(): iterable
     {
         $list = ['type' => 'array', 'items' => ['type' => 'string']];
-        $deep = 'style "deepObject" carries an object, and the schema declares no object type';
-        yield 'deepObject of a list' => [['style' => 'deepObject', 'explode' => true, 'schema' => $list], $deep];
-        yield 'deepObject of a union' => [['style' => 'deepObject', 'explode' => true, 'schema' => ['anyOf' => [['type' => 'object', 'properties' => ['gt' => ['type' => 'integer']]], ['type' => 'integer']]]], $deep];
         yield 'a union of containers' => [['schema' => ['anyOf' => [$list, ['type' => 'object', 'required' => ['a'], 'properties' => ['a' => ['type' => 'string']]]]]], 'Parameter values must be scalar, arrays, or objects with scalar properties'];
     }
 

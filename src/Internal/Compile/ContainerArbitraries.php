@@ -293,18 +293,7 @@ final readonly class ContainerArbitraries
         /** @var ArbitraryInterface<array<string, mixed>> $base */
         $base = $shape === []
             ? Gen::constant(value: [])
-            : Gen::map(Gen::record($shape), static function (array $values) use ($requiredNames, $declaredFloor, $declaredMaximum): array {
-                /** @var array<string, mixed> $typed */
-                $typed = [];
-                foreach (array_keys($values) as $name) {
-                    // `array_replace`, not `array_merge`: the latter renumbers
-                    // an integer-like key, which is exactly the name a numeric
-                    // property carries.
-                    $typed = array_replace($typed, [$name => $values[$name]]);
-                }
-
-                return self::objectValues($typed, $requiredNames, $declaredFloor, $declaredMaximum);
-            });
+            : new ObjectMembers($shape, $requiredNames, $declaredFloor, $declaredMaximum);
 
         // An explicit `additionalProperties` schema is a member shape of its
         // own and is drawn beside declared properties; only the implicit
@@ -441,7 +430,7 @@ final readonly class ContainerArbitraries
 
                 continue;
             }
-            $shape[$name] = isset($requiredNames[$name]) ? $compiled : $this->optionalProperty($compiled);
+            $shape[$name] = $compiled;
         }
         foreach (array_keys($requiredNames) as $name) {
             if (!array_key_exists($name, $shape)) {
@@ -695,10 +684,6 @@ final readonly class ContainerArbitraries
     }
 
     /**
-     * An optional property carries a value whether or not it is present, so
-     * the cardinality pass can bring an absent one in without a second draw.
-     */
-    /**
      * The member's arbitrary, or `null` where the member is the leaf of a
      * recursive def and has no value at this depth.
      *
@@ -712,57 +697,5 @@ final readonly class ContainerArbitraries
         } catch (Unproducible) {
             return null;
         }
-    }
-
-    /**
-     * @param ArbitraryInterface<mixed> $compiled
-     * @return ArbitraryInterface<mixed>
-     */
-    private function optionalProperty(ArbitraryInterface $compiled): ArbitraryInterface
-    {
-        return AnyValue::of(Gen::record(['present' => Gen::bool(), 'value' => $compiled]));
-    }
-
-    /**
-     * @param array<array-key, mixed> $values
-     * @param array<array-key, true> $requiredNames
-     * @param int $declaredFloor the member count the declared optionals have
-     *        to reach, absent ones brought in in declaration order
-     * @param int $maxProperties the member count past which a present
-     *        optional is left out, last declared first
-     * @return array<array-key, mixed> keyed by member name; a numeric name is
-     *         an integer key, because that is the only way PHP can hold it
-     */
-    private static function objectValues(array $values, array $requiredNames, int $declaredFloor, int $maxProperties): array
-    {
-        $result = [];
-        $absent = [];
-        foreach (array_keys($values) as $name) {
-            // A numeric property name arrives as an integer key and is kept as
-            // one: it normalizes back the moment it is used as an array key,
-            // and dropping such a name — which this used to do — took a
-            // required property out of the generated object entirely.
-            if (isset($requiredNames[$name])) {
-                $result = array_replace($result, [$name => $values[$name]]);
-                continue;
-            }
-            $optional = $values[$name];
-            if (!is_array($optional) || !array_key_exists('value', $optional)) {
-                throw new \LogicException('Generated optional property has an invalid shape');
-            }
-            if (($optional['present'] ?? false) === true && count($result) < $maxProperties) {
-                $result = array_replace($result, [$name => $optional['value']]);
-            } else {
-                $absent = array_replace($absent, [$name => $optional['value']]);
-            }
-        }
-        foreach (array_keys($absent) as $name) {
-            if (count($result) >= $declaredFloor) {
-                break;
-            }
-            $result = array_replace($result, [$name => $absent[$name]]);
-        }
-
-        return $result;
     }
 }

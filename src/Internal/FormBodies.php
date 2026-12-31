@@ -12,8 +12,9 @@ use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 
 /**
  * Valid `application/x-www-form-urlencoded` request bodies: an object schema
- * in `form` style, every required container non-empty, and every exploded
- * object property without members its wire form cannot carry.
+ * whose properties travel in `form` or `deepObject` style, every required
+ * container non-empty, and every exploded object property of the `form` style
+ * without members its wire form cannot carry.
  *
  * @internal
  *
@@ -24,8 +25,11 @@ final readonly class FormBodies
     /** The body compiler: a request never carries a `readOnly` member. */
     private SchemaArbitraryCompiler $bodySchemas;
 
+    private DeepObjects $deepObjects;
+
     public function __construct()
     {
+        $this->deepObjects = new DeepObjects();
         $this->bodySchemas = new SchemaArbitraryCompiler(direction: SchemaDirection::Request);
     }
 
@@ -40,12 +44,69 @@ final readonly class FormBodies
             throw UnsupportedGeneration::forSchema('Form request body schema must be an object');
         }
         $this->assertEncoding($definition['encoding'] ?? []);
+        $schema = $this->nonEmptyRequiredProperties($this->explodedObjectsWithoutExtras($this->extrasOnlyWhenNeeded($schema), $definition['encoding'] ?? []));
+        $deep = $this->deepProperties($schema, $definition['encoding'] ?? []);
         /** @var ArbitraryInterface<mixed> $form */
-        $form = Gen::map($this->bodySchemas->compile($this->nonEmptyRequiredProperties($this->explodedObjectsWithoutExtras($this->extrasOnlyWhenNeeded($schema), $definition['encoding'] ?? []))), static fn(mixed $value): array => [
+        $form = Gen::map($deep === [] ? $this->bodySchemas->compile($schema) : $this->withDeepObjects($schema, $deep), static fn(mixed $value): array => [
             'mediaType' => $mediaType,
             'encoding' => 'form',
             'value' => $value,
         ]);
+
+        return $form;
+    }
+
+    /**
+     * The properties written as `deepObject` pairs, narrowed to what the pairs
+     * carry.
+     *
+     * @param Schema $schema
+     * @return array<string, Schema>
+     */
+    private function deepProperties(array $schema, mixed $encoding): array
+    {
+        $properties = CaseMaps::arrayOf($schema['properties'] ?? null);
+        $deep = [];
+        $configurations = CaseMaps::arrayOf($encoding);
+        foreach (array_keys($properties) as $name) {
+            $configuration = CaseMaps::arrayOf($configurations[$name] ?? null);
+            if (is_string($name) && ($configuration['style'] ?? 'form') === 'deepObject' && SchemaBranches::isSchema($properties[$name])) {
+                $deep[$name] = $this->deepObjects->wireSchema($properties[$name], $schema);
+            }
+        }
+
+        return $deep;
+    }
+
+    /**
+     * `$defs` is shared, so narrowing it for the pairs narrows it for every
+     * property of the body; what a `form` property loses there is an empty
+     * container, which has no wire form in that style either.
+     *
+     * @param Schema $schema
+     * @param non-empty-array<string, Schema> $deep
+     * @return ArbitraryInterface<mixed>
+     */
+    private function withDeepObjects(array $schema, array $deep): ArbitraryInterface
+    {
+        $schema['properties'] = array_replace(CaseMaps::arrayOf($schema['properties'] ?? null), $deep);
+        if (isset($schema['$defs'])) {
+            $schema = array_merge($schema, $this->deepObjects->wireSchema(['$defs' => $schema['$defs']]));
+        }
+        $form = Gen::filter($this->bodySchemas->compile($schema), function (mixed $value) use ($deep, $schema): bool {
+            $members = CaseMaps::arrayOf($value);
+            foreach (array_keys($deep) as $name) {
+                // An empty value of the property itself is one left out.
+                if (($members[$name] ?? []) !== [] && !$this->deepObjects->isCarried($members[$name], $deep[$name], $schema)) {
+                    return false;
+                }
+            }
+
+            return true;
+        });
+        if (!Probe::yields($form)) {
+            throw UnsupportedGeneration::forSchema('no value of the form can be written as deepObject pairs');
+        }
 
         return $form;
     }
@@ -78,7 +139,7 @@ final readonly class FormBodies
             }
             /** @var array<array-key, mixed> $configuration */
             $configuration = is_array($encoding) && is_array($encoding[$name] ?? null) ? $encoding[$name] : [];
-            if (($configuration['explode'] ?? true) !== true) {
+            if (($configuration['explode'] ?? true) !== true || ($configuration['style'] ?? 'form') === 'deepObject') {
                 continue;
             }
             /** @var array<array-key, mixed> $declaredProperties */
@@ -155,8 +216,8 @@ final readonly class FormBodies
             if (!is_string($name) || !is_array($configuration) || array_is_list($configuration)) {
                 throw UnsupportedGeneration::forSchema('Form encoding entries must be objects');
             }
-            if (($configuration['style'] ?? 'form') !== 'form' || (isset($configuration['explode']) && !is_bool($configuration['explode']))) {
-                throw UnsupportedGeneration::forSchema('Form encoding supports only form style and boolean explode');
+            if (!in_array($configuration['style'] ?? 'form', ['form', 'deepObject'], strict: true) || (isset($configuration['explode']) && !is_bool($configuration['explode']))) {
+                throw UnsupportedGeneration::forSchema('Form encoding supports only form and deepObject styles and boolean explode');
             }
         }
     }

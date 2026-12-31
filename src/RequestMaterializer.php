@@ -10,6 +10,7 @@ use Psr\Http\Message\StreamFactoryInterface;
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseShape;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\DeepObjects;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\JsonBodyEncoder;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
@@ -114,6 +115,10 @@ final readonly class RequestMaterializer
                 percentEncoded: $parameter['in'] !== 'header',
                 pairSeparator: $parameter['in'] === 'cookie' ? '; ' : '&',
             );
+            if ($wire === '' && $parameter['in'] === 'query') {
+                // A `deepObject` of empty containers has no pair to send.
+                continue;
+            }
             match ($parameter['in']) {
                 'path' => $path = str_replace('{' . $parameter['name'] . '}', $wire, $path),
                 'query' => $query[] = $wire,
@@ -319,14 +324,16 @@ final readonly class RequestMaterializer
             /** @var array<string, mixed> $configuration */
             $style = $configuration['style'] ?? 'form';
             $explode = $configuration['explode'] ?? true;
-            if ($style !== 'form' || !is_bool($explode)) {
+            if (($style !== 'form' && $style !== 'deepObject') || !is_bool($explode)) {
                 throw new UnsupportedGeneration(sprintf('Unsupported form encoding for property "%s"', $name));
             }
             if ($value[$name] === []) {
                 // RFC 6570: an empty list or map is undefined and expands to nothing.
                 continue;
             }
-            $wire = $this->formValue($value[$name], $property, $name, $explode);
+            $wire = $style === 'deepObject'
+                ? $this->parameters->serialize(name: $name, value: DeepObjects::wireValue($value[$name]), style: $style, explode: true)
+                : $this->formValue($value[$name], $property, $name, $explode);
             if ($wire !== '') {
                 $parts[] = $wire;
             }

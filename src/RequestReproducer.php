@@ -85,7 +85,7 @@ final readonly class RequestReproducer
         }
         foreach ($policy->queryParameters as $name) {
             if (array_key_exists($name, $case['query'])) {
-                $case['query'][$name] = $this->redactedLike($case['query'][$name]);
+                $case['query'][$name] = $this->redactedQueryValue($case['query'][$name]);
             }
         }
         foreach ($policy->cookies as $name) {
@@ -215,8 +215,8 @@ final readonly class RequestReproducer
 
     /**
      * A redacted value keeps the shape it had. Replacing an object or a list
-     * with a bare string made the serializer refuse it — `deepObject` requires
-     * an object, the delimited styles a list — so `reproduce()` threw and the
+     * with a bare string made the serializer refuse it — the delimited styles
+     * require a list — so `reproduce()` threw and the
      * caller printed "(no reproducer: …)". Protecting a secret must not remove
      * the reproducer for the very failure it is needed on.
      */
@@ -239,6 +239,21 @@ final readonly class RequestReproducer
         }
 
         return $redacted;
+    }
+
+    /**
+     * The same for a query value, which nests under `deepObject`: every leaf is
+     * a secret, and a list keeps one item to show what its items look like.
+     *
+     * @return string|array<array-key, mixed>
+     */
+    private function redactedQueryValue(mixed $value): string|array
+    {
+        if (!is_array($value)) {
+            return self::REDACTED;
+        }
+
+        return array_map($this->redactedQueryValue(...), array_is_list($value) ? array_slice($value, 0, 1) : $value);
     }
 
     /**

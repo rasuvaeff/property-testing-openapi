@@ -23,7 +23,7 @@ Public API:
   declare every sibling property; a header `const`/`enum` no member of which
   is read as sent (whitespace at an end, a control character, a comma in a
   list/object header); a path or header `pattern` none of whose strings
-  survives the wire; an exploded form object whose `minProperties` its
+  survives the wire; an exploded `form`-style object whose `minProperties` its
   declared properties cannot meet; `oneOf` over `integer` and `number` whose
   number branch admits no value outside the integer branch. Every refusal
   over a schema names the operation and the parameter/body
@@ -346,8 +346,10 @@ Public API:
   gate. Merge per-process reports outside the package.
 
 `CaseData` (`@psalm-import-type CaseData from ContractSuite`; parts
-`ParameterMap`, `BodyData`, `PartData`, `QueryStringData`, `MisuseData`) has `operationKey`,
-separate path/query/headers/cookies maps,
+`ParameterMap`, `QueryMap`, `BodyData`, `PartData`, `QueryStringData`, `MisuseData`) has `operationKey`,
+separate path/query/headers/cookies maps (a `deepObject` query value nests
+lists and objects to any depth, every leaf a string; the other styles hold a
+string, a list of strings or a map of strings),
 an optional JSON-compatible body: `{mediaType, encoding: 'json'|'raw'|'form', value}`
 or `{mediaType, encoding: 'multipart', boundary, parts}` (binary parts use base64), or
 `{mediaType, encoding: 'sequence', value: list}` (OAS 3.2: JSON lines, `json-seq`,
