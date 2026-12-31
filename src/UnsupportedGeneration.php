@@ -19,6 +19,7 @@ final class UnsupportedGeneration extends \InvalidArgumentException implements O
 
     private ?string $reason = null;
 
+    /** @internal the package raises its own failures */
     public static function forSchema(string $reason): self
     {
         $refusal = new self(sprintf('%s: %s', self::PREFIX, $reason));
@@ -28,6 +29,8 @@ final class UnsupportedGeneration extends \InvalidArgumentException implements O
     }
 
     /**
+     * @internal the package places its own refusals
+     *
      * The same refusal, placed: `Unsupported OpenAPI schema generation for
      * operation "pets.list", query parameter "limit": minLength exceeds
      * maxLength`. A refusal that did not come from {@see forSchema()} already

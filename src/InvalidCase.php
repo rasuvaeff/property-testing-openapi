@@ -15,6 +15,7 @@ namespace Rasuvaeff\PropertyTesting\OpenApi;
  */
 final class InvalidCase extends \InvalidArgumentException implements OpenApiPropertyTestingException
 {
+    /** @internal the package raises its own failures */
     public static function missingKey(string $key): self
     {
         return new self(sprintf('Case is missing the "%s" key', $key));

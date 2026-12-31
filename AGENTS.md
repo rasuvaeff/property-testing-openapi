@@ -6,7 +6,7 @@ Guidance for AI agents working on this package. Read before changing code.
 
 This package generates data-only OpenAPI request cases and materializes them
 as PSR-7 requests, in namespace `Rasuvaeff\PropertyTesting\OpenApi`,
-published as `rasuvaeff/property-testing-openapi` (0.x) on top of
+published as `rasuvaeff/property-testing-openapi` on top of
 `rasuvaeff/openapi-contract` and `rasuvaeff/property-testing-core`. The
 public surface: `RequestCaseArbitrary` / `NegativeRequestCaseArbitrary` /
 `ResponseCaseArbitrary` / `NegativeResponseCaseArbitrary`, `RequestMaterializer`
@@ -200,6 +200,8 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   tests, and a PHPUnit fixture (`tests/PhpUnit/`, `composer test:phpunit`,
   part of `composer build`) pins the runner-integration shape the README
   documents. Do not remove `phpunit.xml` or the `test:phpunit` script.
+- What a release may change is the README's "Compatibility policy". A public
+  method that only the package calls carries `@internal`, or it is a promise.
 - **No `@internal` type in a public signature.** An `@api` class does not take
   one as a constructor or method parameter, even with a default: the default
   keeps callers from naming it, but the signature still publishes it and

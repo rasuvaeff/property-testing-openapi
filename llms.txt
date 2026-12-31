@@ -286,8 +286,7 @@ Public API:
   encoding: 'multipart', positional: true, boundary, parts}, misuse: null}` for the
   Response Object the status resolves to (exact -> NXX -> default via
   `Operation::responseFor`); required headers always present, `writeOnly`
-  properties left out; `jsonBody(Operation, int)` exposes the response-direction
-  media type + schema. A `text/plain`/`application/octet-stream` media type
+  properties left out. A `text/plain`/`application/octet-stream` media type
   gets a raw body, drawn beside the first JSON one when both are declared;
   body misuse cases are written over a JSON value only. Undeclared
   status / required header without schema / content with neither throw
@@ -323,9 +322,7 @@ Public API:
   constructible misuse category; a falsified phase throws
   `OperationPropertyFailed` (operation key, phase, `CounterExample`, redacted
   curl reproducer; the message prints the minimal case through the suite's
-  redaction policy, `$counterExample` keeps it as generated;
-  `forCounterExample()`/`forExample()` take the redacted case as their last
-  argument). `PROPERTY_RUNS` overrides runs, `PROPERTY_SEED` fixes the
+  redaction policy, `$counterExample` keeps it as generated). `PROPERTY_RUNS` overrides runs, `PROPERTY_SEED` fixes the
   seed (an explicit `seed:` wins and disables corpus replay), `PROPERTY_DB`
   names a directory corpus or `redis://host[:port][/key-prefix]` shared corpus;
   Redis uses ext-redis or predis and connects lazily.
@@ -340,7 +337,7 @@ Public API:
   `record(string, int)`, `exercised(): list<string>`,
   `skip(string $operationKey, string $part, string $reason)` (what
   `OperationProperty` records for a skipped negative phase or an undrawn
-  request media type, via `ContractSuite::recordSkip()`;
+  request media type;
   `ContractSuite::skippedMediaTypes(string): array<string, string>`),
   `report(list<string> $selected): CoverageReport`.
 - `ContractSuite::coverageReport(): CoverageReport` restricts the record to
@@ -419,3 +416,7 @@ too widely to unfold every path go one level deep, with lists of at most two
 items (or `minItems`). A def whose only way down is a required member that is the
 def itself has no finite instance and fails closed; so does a `$ref` to
 anything but the schema's own `$defs`.
+- Compatibility from 1.0: `@internal` members are not API; what a seed generates
+  may change in a minor (changelog names it), so keep a failure as its case;
+  `CaseData`/`ResponseCaseData` gain only optional keys; reports may gain keys;
+  messages may be reworded; constructors are append-only (use named arguments).

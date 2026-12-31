@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+The stability release. The README states what a version number promises from here
+on ("Compatibility policy").
+
+- **Changed:** methods that only the package itself calls are marked `@internal`:
+  the factories of `CheckFailed`, `CoverageIncomplete`, `InvalidCase`,
+  `OperationPropertyFailed` and `UnsupportedGeneration` with its `inOperation()`,
+  `ContractSuite::recordSkip()` and `ResponseCaseArbitrary::jsonBody()`. The
+  exceptions, their public properties and everything documented stay as they are.
+
 ## 0.31.0 — 2026-12-31
 
 Requires `rasuvaeff/openapi-contract` ^0.23.

@@ -19,6 +19,7 @@ final class CoverageIncomplete extends \RuntimeException implements OpenApiPrope
         parent::__construct($message);
     }
 
+    /** @internal the package raises its own failures */
     public static function forReport(CoverageReport $report): self
     {
         $parts = [];
