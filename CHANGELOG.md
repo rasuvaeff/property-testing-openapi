@@ -5,9 +5,9 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## Unreleased
+## 0.29.0 — 2026-12-31
 
-Unions as published documents write them. Every JSON response of the Stripe
+Unions as published documents write them (#197). Every JSON response of the Stripe
 document is generated now: 1075 of 1224 used to be refused. On the GitHub
 document 30 responses are refused instead of 168, and 14 requests instead of
 52.
