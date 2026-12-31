@@ -8,6 +8,7 @@ use Nyholm\Psr7\Factory\Psr17Factory;
 use Rasuvaeff\OpenApiContract\Contract;
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDialect;
+use Rasuvaeff\OpenApiContract\Violation;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\BodyTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\FormTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SentBody;
@@ -57,16 +58,13 @@ final class FormMisuseTest
         $categories = (new NegativeRequestCaseArbitrary())->categoriesForOperation($operation);
 
         Assert::same(array_keys($categories), $kinds);
-        foreach ($categories as $category) {
+        foreach ($categories as $kind => $category) {
             for ($seed = 1; $seed <= 15; ++$seed) {
                 $case = $category->generate(new Random($seed))->value;
-                $violations = $this->violations($contract, $operation, $case);
 
                 Assert::same($case['misuse']['location'], 'body');
-                Assert::true($violations !== []);
-                foreach ($violations as $violation) {
-                    Assert::true(str_starts_with($violation, 'body'));
-                }
+                // A member the form does not declare is reported at the form.
+                Assert::same($this->violations($contract, $operation, $case), [str_starts_with((string) $kind, 'body-') ? 'body $.' . $case['misuse']['name'] : 'body $']);
             }
         }
     }
@@ -299,15 +297,15 @@ final class FormMisuseTest
 
     /**
      * @param array<string, mixed> $case
-     * @return list<string> the location of each violation
+     * @return list<string> where the violations are, each place once
      */
     private function violations(Contract $contract, Operation $operation, array $case): array
     {
         $factory = new Psr17Factory();
 
-        return array_map(
-            static fn($violation): string => $violation->location,
+        return array_values(array_unique(array_map(
+            static fn(Violation $violation): string => $violation->location . ' ' . $violation->instancePath,
             $contract->validateRequest((new RequestMaterializer($factory, $factory))->materialize($operation, $case))->violations,
-        );
+        )));
     }
 }

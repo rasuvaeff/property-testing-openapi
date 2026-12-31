@@ -11,16 +11,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   type, enum, const, bounds, length, format and pattern of a scalar member, and
   an undeclared member.
 - **Added:** negative cases for a body that is not required. The misuse always
-  sends it. In the Stripe document 165 operations have no negative case instead
-  of 370, in the GitHub one 350 instead of 380, and none of those has a value
-  to break.
+  sends it.
+- **Added:** a string longer than a `maxLength` of up to 5000. The limit was
+  4095, below the bound the Stripe document puts on almost every string.
 - **Added:** OAS 3.2: an undeclared member and a malformed JSON text in a
   `querystring` parameter, an undeclared member in the first item of a JSON
   sequence, and a wrong media type of the first part of a multipart body read
   by position.
 - **Changed:** `anyForOperation()` and `negativeCoverage()` include the new
-  categories, so the draws move for operations with a form, an optional body,
-  or one of the OAS 3.2 shapes above. No other operation is affected.
+  cases, so the draws move for operations that have any of the above. No other
+  operation is affected.
+
+Operations with no negative case at all: 10 of 612 in the Stripe document
+instead of 370, 350 of 1307 in the GitHub one instead of 380.
 
 ## 0.29.0 — 2026-12-31
 

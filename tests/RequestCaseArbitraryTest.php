@@ -1573,7 +1573,7 @@ final class RequestCaseArbitraryTest
             ['type' => 'integer', 'minLength' => 3],
             ['type' => 'string', 'minLength' => 3, 'enum' => ['abc']],
             ['type' => 'string'],
-            ['type' => 'string', 'maxLength' => 4096],
+            ['type' => 'string', 'maxLength' => 5001],
         ] as $schema) {
             try {
                 $negative->lengthMismatchForOperation($this->queryParamOperation($schema));
