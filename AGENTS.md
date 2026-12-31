@@ -115,9 +115,9 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
 - `Definitions` has two modes. Every path unfolds its own definitions until a
   root has compiled `UNFOLDING_BUDGET` bodies; past it the root is compiled
   again level by level, each definition once per level. The mode is chosen by
-  the document, so draws of a root under the budget do not move: a root that
-  generated before 0.29.0 took at most 340 bodies on the GitHub and Stripe
-  documents. Lowering the budget moves draws. `isSpared()` is what
+  the document, so draws of a root under the budget do not move: a root of the
+  GitHub document that generated before 0.29.0 took at most 340 bodies, and no
+  draw of the Stripe one moved. Lowering the budget moves draws. `isSpared()` is what
   ends a value at the last level: check it at every new place that can do
   without a sub-schema.
 - An optional member of an object is drawn even when it is absent, and

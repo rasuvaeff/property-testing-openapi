@@ -22,7 +22,15 @@ document 30 responses are refused instead of 168, and 14 requests instead of
 - **Added:** definitions that refer to each other too widely to unfold every
   path are generated one level deep, with lists of at most two items.
 - **Added:** an `enum` in several branches of `allOf` is their intersection.
-- **Fixed:** `null` was drawn for a `oneOf` in which two branches admit it.
+- **Changed:** a JSON body or a branch that used to be refused, and so was
+  skipped beside another one, may be drawn now.
+- **Changed:** a schema that compiled more than 500 definition bodies is
+  generated one level deep now. None did in the GitHub document.
+- **Changed:** an optional nullable member that leads back to its own
+  definition may be `null` at the last level, where it was always left out.
+- **Fixed:** `null` was drawn for a `oneOf` in which two branches admit it. It
+  made every `422` of the GitHub document with a `validation-error` invalid now
+  and then; the draws of such a `oneOf` move.
 - **Fixed:** an empty object under a union that stands beside a `type` was
   encoded as `[]`.
 - **Fixed:** a recursive definition whose required way down is nullable was
