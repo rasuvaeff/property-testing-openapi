@@ -740,6 +740,16 @@ final class ZooContracts
                     ]]],
                     'responses' => ['204' => []],
                 ]],
+                // An optional value as FastAPI writes it: a union with `null`.
+                '/labels/search' => ['get' => [
+                    'operationId' => 'labels.search',
+                    'parameters' => [
+                        ['name' => 'id', 'in' => 'query', 'schema' => ['title' => 'Id', 'anyOf' => [['type' => 'array', 'items' => ['type' => 'integer'], 'maxItems' => 3], ['type' => 'null']]]],
+                        ['name' => 'limit', 'in' => 'query', 'schema' => ['anyOf' => [['type' => 'integer', 'minimum' => 1, 'maximum' => 9], ['type' => 'null']]]],
+                        ['name' => 'X-Tags', 'in' => 'header', 'schema' => ['anyOf' => [['type' => 'array', 'items' => ['type' => 'string', 'minLength' => 1, 'maxLength' => 5], 'minItems' => 1, 'maxItems' => 3], ['type' => 'null']]]],
+                    ],
+                    'responses' => ['204' => []],
+                ]],
                 // A form that may be left out: only a misuse has to send it.
                 '/preferences' => ['patch' => [
                     'operationId' => 'preferences.update',

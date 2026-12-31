@@ -98,6 +98,11 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   members pass through untouched so the compiler still fails closed on them.
 - Parameters travel as text: `ParameterSchemas` strips OAS 3.0 `nullable`,
   `null` enum members and a `null` const at every nesting level.
+- The wire form is chosen by the schema, so a union with `null` is folded first
+  (`SchemaShape::withoutNullBranch()`, `container()` for form and multipart
+  members). Call it before any new `isArray()`/`isObject()` on a schema that
+  travels as text. An object is not folded: the contract reads one behind a
+  union as a single value.
 - `deepObject` is `Internal\DeepObjects`: the schema is narrowed so that every
   container inside the value has a member (an empty one has no pair), and
   `isCarried()` refuses what the schema cannot promise: a member name with a

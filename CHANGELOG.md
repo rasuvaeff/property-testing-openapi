@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.31.0 — 2026-12-31
+
+Requires `rasuvaeff/openapi-contract` ^0.23.
+
+- **Fixed:** a list that may be `null`, `anyOf: [{type: array, …}, {type:
+  "null"}]`, as FastAPI writes an optional one. As a parameter it was drawn as
+  the word `null` only, which the contract refuses; in a form the case could not
+  be written at all (`InvalidCase`), and neither could `type: [array, "null"]`.
+  It is generated and sent as a list, in response headers too.
+- **Changed:** a parameter whose schema is a union with `null` is no longer sent
+  as the word `null`: a value that is not there is an optional parameter left
+  out, as it already was for `nullable` and `type: [integer, "null"]`. The draws
+  of such parameters move. A union of an object and `null` keeps sending `null`,
+  because the contract reads it as one value.
+- **Fixed:** a form or multipart property under a union of a scalar and a list
+  or an object is written by its scalar branches. A form union of lists only is
+  refused when the operation is compiled, not on a draw.
+- **Fixed:** the operation behind a negative case of an optional body keeps
+  `deprecated` and `extensions`.
+
 ## 0.30.0 — 2026-12-31
 
 Negative cases where there were none (#199). Operations without a single one:

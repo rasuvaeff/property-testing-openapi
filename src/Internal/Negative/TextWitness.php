@@ -6,6 +6,7 @@ namespace Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative;
 
 use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaBranches;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
 
@@ -74,10 +75,10 @@ final readonly class TextWitness
         $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
         foreach (array_keys($properties) as $member) {
             $property = $properties[$member];
-            if (!is_array($property) || array_is_list($property)) {
+            if ($property === [] || !SchemaBranches::isSchema($property)) {
                 continue;
             }
-            /** @var array<string, mixed> $property */
+            $property = SchemaShape::container($property);
             if (($property[SchemaDirection::Request->foreignFlag()] ?? false) === true || SchemaShape::isArray($property) || SchemaShape::isObject($property)) {
                 continue;
             }

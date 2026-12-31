@@ -8,7 +8,8 @@ them into PSR-7 requests before an explicit transport is called.
 Public API:
 - `RequestCaseArbitrary::forOperation(Operation): ArbitraryInterface`
   (`SchemaArbitraryCompiler` behind it is `@internal`). Parameters: OAS 3.0
-  `nullable` and `null` enum members dropped (null = absent branch); path
+  `nullable`, `null` enum members and the `null` branch of a 3.1 `anyOf`/`oneOf`
+  dropped (null = absent branch; a list left alone is sent as a list); path
   strings non-empty and free of `/`/`\` at every nesting level, unsafe enum
   members dropped, `uri`/`uri-reference`/`url` path formats fail closed.
   Bodies: request direction of the schema (`readOnly` dropped from

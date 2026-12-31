@@ -85,10 +85,13 @@ final readonly class MultipartBodies
         $forced = [];
         $sendsRequired = false;
         foreach ($properties as $name => $property) {
-            if (!is_string($name) || !is_array($property) || ($property !== [] && array_is_list($property))) {
+            if (!is_string($name) || !SchemaBranches::isSchema($property)) {
                 throw UnsupportedGeneration::forSchema('Multipart properties must contain named schema objects');
             }
-            /** @var array<string, mixed> $property */
+            $property = SchemaShape::container($property);
+            if (!SchemaShape::isArray($property) && !SchemaShape::isObject($property)) {
+                $property = SchemaShape::scalarBranches($property) ?? $property;
+            }
             if (($property['readOnly'] ?? false) === true) {
                 // Owned by the response: declared, typed, never sent.
                 continue;

@@ -82,10 +82,10 @@ final readonly class PartHeaders
     {
         $candidates = [...$this->scalarOf($definition['example'] ?? null), ...$this->scalarOf($definition['default'] ?? null), 'x-openapi'];
         $schema = $definition['schema'] ?? null;
-        if (!is_array($schema) || ($schema !== [] && array_is_list($schema))) {
+        if (!SchemaBranches::isSchema($schema)) {
             return $this->scalar($candidates[0]);
         }
-        /** @var array<string, mixed> $schema */
+        $schema = SchemaShape::withoutNullBranch($schema);
         $list = SchemaShape::isArray($schema);
         foreach ($candidates as $candidate) {
             $wire = $this->scalar($candidate);

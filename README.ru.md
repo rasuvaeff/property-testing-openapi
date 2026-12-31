@@ -24,7 +24,7 @@ styles и JSON, form-urlencoded или multipart request body, после чег
 
 - PHP 8.3 – 8.6
 - `ext-mbstring`
-- `rasuvaeff/openapi-contract` ^0.22 и `rasuvaeff/property-testing-core` ^1.0
+- `rasuvaeff/openapi-contract` ^0.23 и `rasuvaeff/property-testing-core` ^1.0
 - реализации `psr/http-message`, `psr/http-factory` и
   `psr/http-server-handler`: PSR-17 factory материализует запросы, а
   `ContractSuite` гоняет PSR-15 handler в процессе
@@ -301,7 +301,10 @@ $local = (new RequestMaterializer($factory, $factory))->withBaseUri('/v1');
 
 Параметры генерируются для провода. OAS 3.0 `nullable` из схемы параметра
 убирается («null» optional-параметра — это его ветвь отсутствия, а required
-его нести не может) вместе с `null`-членами `enum`. Path-параметр никогда не
+его нести не может) вместе с `null`-членами `enum` и ветвью
+`{type: "null"}` в `anyOf`/`oneOf` OAS 3.1: `anyOf: [{type: array}, {type: "null"}]`
+отправляется как массив. Исключение — объединение объекта и `null`: контракт читает
+его как одно значение, поэтому отправляется только `null`. Path-параметр никогда не
 покидает свой сегмент шаблона: каждая строка его значения генерируется
 непустой и без `/` и `\`, непереносимые члены `enum` отбрасываются, а format
 `uri`/`uri-reference`/`url` падает fail-closed. Request body генерируется по

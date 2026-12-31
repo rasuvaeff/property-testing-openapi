@@ -16,6 +16,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\PositionalMultipart;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RawBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ResponseSchemas;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaBranches;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\WireValue;
@@ -139,14 +140,14 @@ final readonly class ResponseCaseArbitrary
             }
             $required = ($header['required'] ?? false) === true;
             $schema = $header['schema'] ?? null;
-            if (!is_array($schema) || ($schema !== [] && array_is_list($schema))) {
+            if (!SchemaBranches::isSchema($schema)) {
                 if ($required) {
                     throw new UnsupportedGeneration(sprintf('Required response header "%s" has no schema object', $name));
                 }
 
                 continue;
             }
-            /** @var array<string, mixed> $schema */
+            $schema = SchemaShape::withoutNullBranch($schema);
             // Same wire, same rules as a request header: the rewrite narrows
             // the alphabet to what a field value may carry, and the filter
             // refuses what a `pattern` or a `format` can still put outside it.
