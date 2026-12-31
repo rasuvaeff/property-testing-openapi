@@ -361,6 +361,7 @@ final readonly class RequestMaterializer
      */
     private function formWireValue(mixed $value, array $schema): string|array
     {
+        $schema = SchemaShape::container($schema);
         if (SchemaShape::isArray($schema)) {
             if (!is_array($value) || !array_is_list($value)) {
                 throw new InvalidCase('Form array value must be a list');

@@ -21,6 +21,107 @@ namespace Rasuvaeff\PropertyTesting\OpenApi\Internal;
  */
 final readonly class SchemaShape
 {
+    /** What may stand beside a union without saying anything about the value. */
+    private const array BESIDE_A_UNION = ['title', 'description', 'default', 'example', 'examples', 'deprecated', '$comment', '$defs', 'nullable'];
+
+    /**
+     * `anyOf: [X, {type: "null"}]` as `X`: the 3.1 spelling of "may be left
+     * out", which says nothing about the shape until the `null` is gone. A
+     * union of several other branches only loses the `null` one. An object is
+     * left as it is: the contract reads one behind a union as a single value.
+     *
+     * @param Schema $schema
+     * @return Schema
+     */
+    public static function withoutNullBranch(array $schema): array
+    {
+        foreach (['anyOf', 'oneOf'] as $keyword) {
+            /** @var array<array-key, mixed>|null $branches */
+            $branches = $schema[$keyword] ?? null;
+            if (!is_array($branches) || !array_is_list($branches)) {
+                continue;
+            }
+            $kept = array_values(array_filter($branches, static fn(mixed $branch): bool => !self::isNull($branch)));
+            if ($kept === [] || count($kept) === count($branches)) {
+                continue;
+            }
+            $beside = array_diff_key($schema, [$keyword => true]);
+            if (count($kept) > 1 || !is_array($kept[0]) || array_diff_key($beside, array_flip(self::BESIDE_A_UNION)) !== []) {
+                $schema[$keyword] = $kept;
+
+                continue;
+            }
+            /** @var Schema $only */
+            $only = $kept[0];
+            $merged = self::withoutNullBranch(array_merge($beside, $only));
+
+            return self::isObject($merged) ? $schema : $merged;
+        }
+
+        return $schema;
+    }
+
+    /**
+     * A list or an object that may be `null`, without the `null`: a form and
+     * a multipart body write its members, and have no way to write a `null`
+     * in their place. Any other schema is returned as it is.
+     *
+     * @param Schema $schema
+     * @return Schema
+     */
+    public static function container(array $schema): array
+    {
+        $container = self::withoutNullBranch($schema);
+        if (!self::isArray($container) && !self::isObject($container)) {
+            return $schema;
+        }
+        unset($container['nullable']);
+        if (is_array($container['type'] ?? null)) {
+            /** @var array<array-key, mixed> $types */
+            $types = $container['type'];
+            $container['type'] = array_values(array_filter($types, static fn(mixed $type): bool => $type !== 'null'));
+        }
+
+        return $container;
+    }
+
+    /**
+     * The schema without the lists and the objects of its union, where the
+     * wire form is chosen by the schema and would not fit them; `null` when
+     * the union has nothing else.
+     *
+     * @param Schema $schema
+     * @return null|Schema
+     */
+    public static function scalarBranches(array $schema): ?array
+    {
+        foreach (['anyOf', 'oneOf'] as $keyword) {
+            $branches = CaseMaps::arrayOf($schema[$keyword] ?? null);
+            $scalar = array_values(array_filter(
+                $branches,
+                static fn(mixed $branch): bool => !SchemaBranches::isSchema($branch) || (!self::isArray($branch) && !self::isObject($branch)),
+            ));
+            if (count($scalar) === count($branches)) {
+                continue;
+            }
+            if ($scalar === []) {
+                return null;
+            }
+            $schema[$keyword] = $scalar;
+        }
+
+        return $schema;
+    }
+
+    private static function isNull(mixed $branch): bool
+    {
+        return is_array($branch) && (
+            in_array($branch['type'] ?? null, ['null', ['null']], strict: true)
+            || (array_key_exists('const', $branch) && $branch['const'] === null)
+            || ($branch['enum'] ?? null) === [null]
+        );
+    }
+
     /** @param Schema $schema */
     public static function isArray(array $schema): bool
     {

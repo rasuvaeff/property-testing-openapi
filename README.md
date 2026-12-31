@@ -24,7 +24,7 @@ before it reaches a transport.
 
 - PHP 8.3 – 8.6
 - `ext-mbstring`
-- `rasuvaeff/openapi-contract` ^0.22 and `rasuvaeff/property-testing-core` ^1.0
+- `rasuvaeff/openapi-contract` ^0.23 and `rasuvaeff/property-testing-core` ^1.0
 - `psr/http-message`, `psr/http-factory` and `psr/http-server-handler`
   implementations — a PSR-17 factory materializes requests, and `ContractSuite`
   drives a PSR-15 handler in process
@@ -300,7 +300,10 @@ other negative assertions remain fail-closed as `UnsupportedGeneration`.
 
 Parameters are generated for the wire. OAS 3.0 `nullable` is dropped from a
 parameter schema (an optional parameter's "null" is its absent branch; a
-required one cannot carry it), together with `null` enum members. A path
+required one cannot carry it), together with `null` enum members and the
+`{type: "null"}` branch of an OAS 3.1 `anyOf`/`oneOf`: `anyOf: [{type: array},
+{type: "null"}]` is sent as the array. A union of an object and `null` is the
+exception: the contract reads it as one value, so only `null` is sent. A path
 parameter never leaves its template segment: every string of its value is
 generated non-empty and without `/` or `\`, `enum` members that cannot be
 carried are dropped, and a `uri`/`uri-reference`/`url` format fails closed.

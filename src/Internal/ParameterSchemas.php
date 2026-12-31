@@ -53,6 +53,7 @@ final readonly class ParameterSchemas
      */
     public function forLocation(array $schema, string $location, string $style = 'form'): array
     {
+        $schema = SchemaShape::withoutNullBranch($schema);
         if ($location === 'header') {
             return $this->rewrite($schema, path: false, separator: null, header: SchemaShape::isArray($schema) || SchemaShape::isObject($schema) ? 'delimited' : 'scalar');
         }
@@ -81,6 +82,8 @@ final readonly class ParameterSchemas
     public static function separatorOf(string $location, string $style, array $schema = []): ?string
     {
         if ($location === 'header') {
+            $schema = SchemaShape::withoutNullBranch($schema);
+
             // A space is out of the generated alphabet whatever the shape: a
             // field value is read with the optional whitespace stripped from
             // both ends, and a generator does not control where in a string
@@ -234,6 +237,7 @@ final readonly class ParameterSchemas
      */
     private function rewrite(array $schema, bool $path, ?string $separator, ?string $header = null): array
     {
+        $schema = SchemaShape::withoutNullBranch($schema);
         unset($schema['nullable']);
         $schema = $this->withoutNullType($schema);
         if (array_key_exists('const', $schema) && $schema['const'] === null) {

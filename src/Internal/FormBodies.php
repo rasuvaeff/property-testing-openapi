@@ -44,7 +44,7 @@ final readonly class FormBodies
             throw UnsupportedGeneration::forSchema('Form request body schema must be an object');
         }
         $this->assertEncoding($definition['encoding'] ?? []);
-        $schema = $this->nonEmptyRequiredProperties($this->explodedObjectsWithoutExtras($this->extrasOnlyWhenNeeded($schema), $definition['encoding'] ?? []));
+        $schema = $this->nonEmptyRequiredProperties($this->explodedObjectsWithoutExtras($this->extrasOnlyWhenNeeded($this->writableProperties($schema, $definition['encoding'] ?? [])), $definition['encoding'] ?? []));
         $deep = $this->deepProperties($schema, $definition['encoding'] ?? []);
         /** @var ArbitraryInterface<mixed> $form */
         $form = Gen::map($deep === [] ? $this->bodySchemas->compile($schema) : $this->withDeepObjects($schema, $deep), static fn(mixed $value): array => [
@@ -54,6 +54,32 @@ final readonly class FormBodies
         ]);
 
         return $form;
+    }
+
+    /**
+     * The style of a property is chosen by its schema, not by each value, so
+     * a list or an object that may be `null` is one that is there, and a
+     * union of a scalar and a container is written by its scalar branches.
+     *
+     * @param Schema $schema
+     * @return Schema
+     */
+    private function writableProperties(array $schema, mixed $encoding): array
+    {
+        $properties = CaseMaps::arrayOf($schema['properties'] ?? null);
+        $configurations = CaseMaps::arrayOf($encoding);
+        foreach (array_keys($properties) as $name) {
+            if (!SchemaBranches::isSchema($properties[$name]) || (CaseMaps::arrayOf($configurations[$name] ?? null)['style'] ?? 'form') === 'deepObject') {
+                continue;
+            }
+            $property = SchemaShape::container($properties[$name]);
+            $properties[$name] = SchemaShape::isArray($property) || SchemaShape::isObject($property)
+                ? $property
+                : SchemaShape::scalarBranches($property)
+                    ?? throw UnsupportedGeneration::forSchema(sprintf('form property "%s" is a union of lists or objects, which no single style writes', (string) $name));
+        }
+
+        return $properties === [] ? $schema : array_merge($schema, ['properties' => $properties]);
     }
 
     /**

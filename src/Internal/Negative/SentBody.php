@@ -37,6 +37,8 @@ final readonly class SentBody
             summary: $operation->summary,
             description: $operation->description,
             tags: $operation->tags,
+            deprecated: $operation->deprecated,
+            extensions: $operation->extensions,
         );
     }
 }
