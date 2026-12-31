@@ -376,6 +376,7 @@ final class ItemBodiesTest
         yield 'an item that is no object' => [self::LINES, ['itemSchema' => ['type' => 'integer', 'additionalProperties' => false]], null, null];
         yield 'an item with members named by a pattern' => [self::LINES, ['itemSchema' => $closed + ['patternProperties' => ['^_' => ['type' => 'integer']]]], null, null];
         yield 'an item with a prefix before it' => [self::LINES, ['schema' => ['prefixItems' => [['type' => 'integer']], 'items' => $closed]], null, null];
+        yield 'items of a list that stays empty' => [self::LINES, ['schema' => ['type' => 'array', 'maxItems' => 0, 'items' => $closed]], null, null];
         yield 'an event' => [self::EVENTS, ['itemSchema' => ['type' => 'object', 'additionalProperties' => false, 'properties' => ['data' => ['type' => 'string']]]], null, null];
         yield 'a part with a declared type' => [self::MIXED, ['itemSchema' => ['type' => 'string'], 'itemEncoding' => ['contentType' => 'text/plain']], 'part-content-type', '0'];
         yield 'a prefix part before the others' => [self::MIXED, ['itemSchema' => ['type' => 'string'], 'prefixEncoding' => [['contentType' => 'text/plain']], 'itemEncoding' => ['contentType' => 'text/csv']], 'part-content-type', '0'];

@@ -283,6 +283,7 @@ final class FormMisuseTest
         Assert::same(SentBody::of($bodyless), $bodyless);
         $webhook = new Operation(key: 'w', operationId: null, method: 'POST', path: '', requestBody: ['content' => []], dialect: SchemaDialect::OpenApi30, webhook: 'w');
         Assert::same([SentBody::of($webhook)->dialect, SentBody::of($webhook)->webhook], [SchemaDialect::OpenApi30, 'w']);
+        Assert::same(SentBody::of($webhook)->requestBody, ['content' => [], 'required' => true]);
     }
 
     /** @param array<string, mixed> $content */
