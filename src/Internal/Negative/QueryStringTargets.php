@@ -88,21 +88,37 @@ final readonly class QueryStringTargets
         if ($encoding === 'raw') {
             return [['member' => null, 'schema' => $schema]];
         }
-        $found = [];
-        /** @var array<array-key, mixed> $properties */
-        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
-        foreach (array_keys($properties) as $member) {
-            $property = $properties[$member];
-            if (!is_array($property) || array_is_list($property)) {
-                continue;
-            }
-            /** @var array<string, mixed> $property */
-            if (($property[SchemaDirection::Request->foreignFlag()] ?? false) === true || SchemaShape::isArray($property) || SchemaShape::isObject($property)) {
-                continue;
-            }
-            $found[] = ['member' => (string) $member, 'schema' => $property];
-        }
 
-        return $found;
+        return TextWitness::members($schema);
+    }
+
+    /**
+     * An undeclared member for a closed form or JSON object; `null` when the
+     * operation declares no such query string.
+     *
+     * @return array{location: 'querystring', name: string, member: string, invalid: string|bool}|null
+     */
+    public function undeclaredMember(Operation $operation): ?array
+    {
+        $parameter = QueryStrings::declaredBy($operation);
+        $encoding = $parameter === null ? 'raw' : QueryStrings::encodingOf(QueryStrings::mediaType($parameter));
+        if ($parameter === null || $encoding === 'raw') {
+            return null;
+        }
+        $schema = $this->schemas->effective($parameter['schema']);
+        if (!SchemaShape::isObject($schema) || ($schema['additionalProperties'] ?? null) !== false || ($schema['patternProperties'] ?? []) !== []) {
+            return null;
+        }
+        $name = BodyTargets::unusedPropertyName($schema['properties'] ?? null);
+
+        return ['location' => 'querystring', 'name' => $name, 'member' => $name, 'invalid' => $encoding === 'json' ? true : 'true'];
+    }
+
+    /** The parameter whose whole value is a JSON text, if the operation declares one. */
+    public function jsonParameter(Operation $operation): ?string
+    {
+        $parameter = QueryStrings::declaredBy($operation);
+
+        return $parameter !== null && QueryStrings::encodingOf(QueryStrings::mediaType($parameter)) === 'json' ? $parameter['name'] : null;
     }
 }

@@ -17,6 +17,13 @@ final readonly class SchemaProbe
     public const int MAX_CONSTRUCTED_LENGTH = 4096;
 
     /**
+     * The largest bound a string is built past. 5000 is what published
+     * documents state for almost every string, and one such value in a query
+     * still fits the 8000 octets RFC 9110 recommends a server to read.
+     */
+    public const int MAX_LENGTH_BOUND = 5000;
+
+    /**
      * How long an alternative value may get before the search gives up. A
      * schema whose every short value is enumerated is a schema no short
      * witness contradicts, and a long one says nothing clearer.
@@ -212,12 +219,12 @@ final readonly class SchemaProbe
         $candidates = [];
 
         $minLength = $this->intBound($schema['minLength'] ?? null);
-        if ($minLength !== null && $minLength >= 2 && $minLength <= self::MAX_CONSTRUCTED_LENGTH) {
+        if ($minLength !== null && $minLength >= 2 && $minLength <= self::MAX_LENGTH_BOUND) {
             $candidates[] = str_repeat('a', $minLength - 1);
         }
 
         $maxLength = $this->intBound($schema['maxLength'] ?? null);
-        if ($maxLength !== null && $maxLength >= 0 && $maxLength < self::MAX_CONSTRUCTED_LENGTH) {
+        if ($maxLength !== null && $maxLength >= 0 && $maxLength <= self::MAX_LENGTH_BOUND) {
             $candidates[] = str_repeat('a', $maxLength + 1);
         }
 

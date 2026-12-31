@@ -44,6 +44,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\PatternWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ResponseTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SchemaProbe;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\TextWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\UndeclaredMediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\WitnessCheck;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
@@ -95,6 +96,7 @@ use Testo\Test;
 #[Covers(Presence::class)]
 #[Covers(NegativeRequestCaseArbitrary::class)]
 #[Covers(ParameterTargets::class)]
+#[Covers(TextWitness::class)]
 #[Covers(PatternWitness::class)]
 #[Covers(BodyTargets::class)]
 #[Covers(JsonBodyWitness::class)]
@@ -1080,7 +1082,7 @@ final class RequestCaseArbitraryTest
     #[DataProvider('unconstructiblePartContentTypeProvider')]
     public function rejectsAPartContentTypeMismatchItCannotConstruct(array $requestBody): void
     {
-        Expect::exception(UnsupportedGeneration::class)->withMessage('Operation "uploads.create" has no required multipart body declaring a part content type');
+        Expect::exception(UnsupportedGeneration::class)->withMessage('Operation "uploads.create" has no multipart body declaring a part content type');
 
         (new NegativeRequestCaseArbitrary())->partContentTypeMismatchForOperation(
             $this->partOperation($requestBody),
@@ -1093,8 +1095,6 @@ final class RequestCaseArbitraryTest
         $schema = self::notePartSchema();
         $encoding = ['note' => ['contentType' => 'text/plain']];
 
-        yield 'an optional body' => [['required' => false, 'content' => ['multipart/form-data' => ['schema' => $schema, 'encoding' => $encoding]]]];
-        yield 'a body that does not declare it is required' => [['content' => ['multipart/form-data' => ['schema' => $schema, 'encoding' => $encoding]]]];
         // Which media type a valid case carries is a generation choice, so a
         // body that can travel as more than one has no part list to rewrite.
         yield 'a body that declares no content' => [['required' => true]];
@@ -1573,7 +1573,7 @@ final class RequestCaseArbitraryTest
             ['type' => 'integer', 'minLength' => 3],
             ['type' => 'string', 'minLength' => 3, 'enum' => ['abc']],
             ['type' => 'string'],
-            ['type' => 'string', 'maxLength' => 4096],
+            ['type' => 'string', 'maxLength' => 5001],
         ] as $schema) {
             try {
                 $negative->lengthMismatchForOperation($this->queryParamOperation($schema));
@@ -1659,7 +1659,6 @@ final class RequestCaseArbitraryTest
         Assert::same($case['misuse']['kind'] ?? null, 'json-syntax');
 
         foreach ([
-            $this->bodyOperation(['application/json' => ['schema' => ['type' => 'object']]], required: false),
             $this->bodyOperation(['text/plain' => ['schema' => ['type' => 'object']]]),
             $this->bodyOperation(['application/json' => ['schema' => [['type' => 'object']]]]),
         ] as $operation) {
@@ -2006,8 +2005,7 @@ final class RequestCaseArbitraryTest
         $negative = new NegativeRequestCaseArbitrary();
         foreach ([
             fn(): ArbitraryInterface => $negative->bodyEnumMismatchForOperation($this->bodyOperation(['application/json' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string']]]]])),
-            fn(): ArbitraryInterface => $negative->bodyTypeMismatchForOperation($this->bodyOperation(['application/json' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']]]]], required: false)),
-            fn(): ArbitraryInterface => $negative->bodyBoundaryMismatchForOperation($this->bodyOperation(['application/x-www-form-urlencoded' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'integer', 'minimum' => 1]]]]])),
+            fn(): ArbitraryInterface => $negative->bodyBoundaryMismatchForOperation($this->bodyOperation(['multipart/form-data' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'integer', 'minimum' => 1]]]]])),
             fn(): ArbitraryInterface => $negative->bodyFormatMismatchForOperation($this->queryParamOperation(['type' => 'string'])),
         ] as $build) {
             try {
@@ -2069,19 +2067,6 @@ final class RequestCaseArbitraryTest
                 Assert::true(actual: true);
             }
         }
-    }
-
-    public function jsonBodyRequiresAnExplicitRequiredFlag(): void
-    {
-        Expect::exception(UnsupportedGeneration::class);
-
-        (new NegativeRequestCaseArbitrary())->malformedJsonForOperation(new Operation(
-            key: 'implicit',
-            operationId: 'implicit',
-            method: 'POST',
-            path: '/implicit',
-            requestBody: ['content' => ['application/json' => ['schema' => ['type' => 'object']]]],
-        ));
     }
 
     public function jsonBodyDetectionScansPastNonJsonMediaTypes(): void

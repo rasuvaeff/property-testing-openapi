@@ -90,11 +90,12 @@ final class SchemaProbeTest
         // as an absent component rather than a short one.
         yield 'minLength 1 offers nothing below it' => [['type' => 'string', 'minLength' => 1], []];
         yield 'maxLength 0 offers one character' => [['type' => 'string', 'maxLength' => 0], ['a']];
-        yield 'a bound past the construction budget' => [['type' => 'string', 'minLength' => SchemaProbe::MAX_CONSTRUCTED_LENGTH + 1], []];
-        yield 'maxLength at the budget' => [['type' => 'string', 'maxLength' => SchemaProbe::MAX_CONSTRUCTED_LENGTH], []];
-        yield 'minLength at the budget is still constructible' => [
-            ['type' => 'string', 'minLength' => SchemaProbe::MAX_CONSTRUCTED_LENGTH],
-            [str_repeat('a', SchemaProbe::MAX_CONSTRUCTED_LENGTH - 1)],
+        yield 'a minLength past the largest bound' => [['type' => 'string', 'minLength' => SchemaProbe::MAX_LENGTH_BOUND + 1], []];
+        yield 'a maxLength past the largest bound' => [['type' => 'string', 'maxLength' => SchemaProbe::MAX_LENGTH_BOUND + 1], []];
+        yield 'maxLength at the largest bound' => [['type' => 'string', 'maxLength' => SchemaProbe::MAX_LENGTH_BOUND], [str_repeat('a', SchemaProbe::MAX_LENGTH_BOUND + 1)]];
+        yield 'minLength at the largest bound' => [
+            ['type' => 'string', 'minLength' => SchemaProbe::MAX_LENGTH_BOUND],
+            [str_repeat('a', SchemaProbe::MAX_LENGTH_BOUND - 1)],
         ];
         yield 'non-string type' => [['type' => 'integer', 'maxLength' => 3], []];
         yield 'no bound' => [['type' => 'string'], []];

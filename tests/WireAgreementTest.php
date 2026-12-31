@@ -42,6 +42,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\PatternWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ResponseTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SchemaProbe;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\TextWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\UndeclaredMediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\WitnessCheck;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
@@ -130,6 +131,7 @@ use Testo\Test;
 #[Covers(OperationPropertyFailed::class)]
 #[Covers(ParameterSerializer::class)]
 #[Covers(ParameterTargets::class)]
+#[Covers(TextWitness::class)]
 #[Covers(PatternWitness::class)]
 #[Covers(Psr15Transport::class)]
 #[Covers(RedactionPolicy::class)]

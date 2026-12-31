@@ -12,6 +12,7 @@ use Psr\Http\Server\RequestHandlerInterface;
 use Rasuvaeff\OpenApiContract\Contract;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\TextWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSerializer;
 use Rasuvaeff\PropertyTesting\OpenApi\InvalidCase;
@@ -35,6 +36,7 @@ use Testo\Test;
 #[Covers(ParameterSerializer::class)]
 #[Covers(ParameterSchemas::class)]
 #[Covers(ParameterTargets::class)]
+#[Covers(TextWitness::class)]
 #[Covers(RequestCaseArbitrary::class)]
 #[Covers(RequestMaterializer::class)]
 #[Covers(MultipartWriter::class)]

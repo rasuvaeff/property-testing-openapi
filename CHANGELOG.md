@@ -5,6 +5,27 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## 0.30.0 — 2026-12-31
+
+Negative cases where there were none (#199). Operations without a single one:
+10 of 612 in the Stripe document instead of 370, 350 of 1307 in the GitHub one
+instead of 380.
+
+- **Added:** negative cases for `application/x-www-form-urlencoded` bodies:
+  type, enum, const, bounds, length, format and pattern of a scalar member, and
+  an undeclared member.
+- **Added:** negative cases for a body that is not required. The misuse always
+  sends it.
+- **Added:** a string longer than a `maxLength` of up to 5000. The limit was
+  4095, below the bound the Stripe document puts on almost every string.
+- **Added:** OAS 3.2: an undeclared member and a malformed JSON text in a
+  `querystring` parameter, an undeclared member in the first item of a JSON
+  sequence, and a wrong media type of the first part of a multipart body read
+  by position.
+- **Changed:** `anyForOperation()` and `negativeCoverage()` include the new
+  cases, so the draws move for operations that have any of the above. No other
+  operation is affected.
+
 ## 0.29.0 — 2026-12-31
 
 Unions as published documents write them (#197). Every JSON response of the Stripe

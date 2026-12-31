@@ -9,6 +9,7 @@ use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ListBodies;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ServerSentEvents;
@@ -82,6 +83,28 @@ final readonly class ItemTargets
             $targets,
             static fn(array $target): bool => ServerSentEvents::isWritable([$target['name'] => $target['invalid']] + ['data' => '']),
         ));
+    }
+
+    /**
+     * The first item when it is an object that admits no undeclared member.
+     * An event has fields of its own and drops any other, so an event stream
+     * cannot carry one.
+     *
+     * @param array<array-key, mixed> $definition the Media Type Object
+     * @return array<array-key, mixed>|null its declared properties
+     */
+    public function closedItem(string $mediaType, array $definition, SchemaDirection $direction): ?array
+    {
+        $list = $this->check->effective(ListBodies::schema($definition), $direction);
+        $item = $list['items'] ?? null;
+        if (SequenceWriter::isEventStream($mediaType) || !is_array($item) || array_is_list($item) || isset($list['prefixItems']) || ($list['maxItems'] ?? null) === 0) {
+            return null;
+        }
+        /** @var array<string, mixed> $item */
+
+        return SchemaShape::isObject($item) && ($item['additionalProperties'] ?? null) === false && ($item['patternProperties'] ?? []) === []
+            ? CaseMaps::arrayOf($item['properties'] ?? null)
+            : null;
     }
 
     /** @param array<array-key, mixed> $definition the Media Type Object */

@@ -481,6 +481,11 @@ A document this package builds only to prove a refusal must not go through
 one by signature, and that is the only path such a shape can still travel in
 production.
 
+- **A misuse of a body does not need a required body.** `SentBody` hands the
+  operation over with its body required, so a filter on the valid cases never
+  meets a missing one. A form is drawn beside the case of the original
+  operation instead: a required form without members is refused, and an optional
+  one still takes an undeclared member.
 - **A budget of the generator is not a fact of the document.**
   `MAX_COLLECTION_SIZE` bounds what is added to a value, never the members a
   schema declares: as `maxProperties` it refused real response objects under a

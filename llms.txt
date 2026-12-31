@@ -149,7 +149,7 @@ Public API:
   parameters with `enum`/`const`/`format` are skipped and an exhausted search
   budget or a PCRE error fails closed.
 - `NegativeRequestCaseArbitrary::additionalPropertyForOperation(Operation)`
-  adds one undeclared property to a required JSON object body with
+  adds one undeclared property to a JSON object body with
   `additionalProperties: false` and records
   `misuse.kind = 'additional-properties'`.
 - `NegativeRequestCaseArbitrary::mediaTypeMismatchForOperation(Operation)`
@@ -166,13 +166,13 @@ Public API:
   `encoding.contentType` and ignoring it — neglecting the keyword is fail-open,
   so every valid case passes either way.
 - `NegativeRequestCaseArbitrary::malformedJsonForOperation(Operation)` replaces
-  the required JSON body with a raw malformed payload (`encoding: 'raw'`) and
+  the JSON body with a raw malformed payload (`encoding: 'raw'`) and
   records `misuse.kind = 'json-syntax'`.
 - `NegativeRequestCaseArbitrary::bodyTypeMismatchForOperation(Operation)`,
   `bodyEnumMismatchForOperation`, `bodyConstMismatchForOperation`,
   `bodyBoundaryMismatchForOperation`, `bodyLengthMismatchForOperation`,
   `bodyFormatMismatchForOperation` and `bodyPatternMismatchForOperation`
-  overwrite one top-level property of the required JSON body (or its scalar
+  overwrite one top-level property of the JSON body (or its scalar
   root, named `$`) with the witness its schema provably rejects — the same
   witnesses the parameter categories use, plus `minItems`/`maxItems` for
   arrays — and record the parameter kind (`type`, `enum`, `const`, `boundary`,
@@ -183,6 +183,13 @@ Public API:
   skipped (an OAS 3.0 `nullable` property keeps its other keywords' cases),
   and a body declared under several media types is mutated on
   its JSON alternative only. Nested properties are not reached.
+  A misuse of a body always sends it, so an optional body has them too.
+  Without a JSON body these and `additionalPropertyForOperation` break an
+  `application/x-www-form-urlencoded` body: a scalar member
+  written as one pair, with a text witness. `additionalPropertyForOperation` and
+  `malformedJsonForOperation` fall back to the `querystring` parameter; OAS 3.2
+  bodies are broken in their first item or part (`misuse.name` `"0"`). Lists, objects, `deepObject` and
+  `contentType` members and numeric names are left alone.
 - `UnsupportedGeneration` for unsupported schema/body/parameter input;
   `InvalidCase` (`InvalidArgumentException`) for a hand-written case that
   lacks the exported shape — a missing key is named (`Case is missing the

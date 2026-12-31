@@ -6,6 +6,8 @@ namespace Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative;
 
 use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\ListBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SequenceWriter;
@@ -20,6 +22,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
  *
  * @psalm-import-type Kind from JsonBodyWitness
  * @psalm-import-type Witness from JsonBodyWitness
+ * @psalm-import-type FormBody from FormTargets
  */
 final readonly class BodyTargets
 {
@@ -28,6 +31,7 @@ final readonly class BodyTargets
         private JsonBodyWitness $witnesses = new JsonBodyWitness(),
         private RequestSchemas $schemas = new RequestSchemas(),
         private ItemTargets $items = new ItemTargets(),
+        private FormTargets $forms = new FormTargets(),
     ) {}
 
     /**
@@ -40,7 +44,7 @@ final readonly class BodyTargets
      *
      * @param Kind $kind
      * Without a JSON body it is the first item of a sequence (OAS 3.2) that
-     * carries the value.
+     * carries the value, and without either a scalar member of a form.
      *
      * @return array{mediaType: non-empty-string, targets: non-empty-list<array{name: string, invalid: Witness}>}
      */
@@ -61,7 +65,15 @@ final readonly class BodyTargets
             }
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body value with a constructible %s mismatch', $operation->key, $kind));
+        $form = $this->formBody($operation);
+        if ($form !== null) {
+            $targets = $this->forms->values($operation, $form, $kind);
+            if ($targets !== []) {
+                return ['mediaType' => $form['mediaType'], 'targets' => $targets];
+            }
+        }
+
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no JSON body value and no form member with a constructible %s mismatch', $operation->key, $kind));
     }
 
     /** @return array{mediaType: non-empty-string, name: non-empty-string} */
@@ -72,10 +84,20 @@ final readonly class BodyTargets
             && in_array('object', $this->probe->declaredTypes($body['schema']), strict: true)
             && ($body['schema']['additionalProperties'] ?? null) === false
         ) {
-            return ['mediaType' => $body['mediaType'], 'name' => $this->unusedPropertyName($body['schema']['properties'] ?? null)];
+            return ['mediaType' => $body['mediaType'], 'name' => self::unusedPropertyName($body['schema']['properties'] ?? null)];
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON object body rejecting additional properties', $operation->key));
+        $sequence = $body === null ? $this->sequenceBody($operation) : null;
+        $declared = $sequence === null ? null : $this->items->closedItem($sequence['mediaType'], $sequence['definition'], SchemaDirection::Request);
+        if ($sequence !== null && $declared !== null) {
+            return ['mediaType' => $sequence['mediaType'], 'name' => self::unusedPropertyName($declared)];
+        }
+        $form = $this->formBody($operation);
+        if ($form !== null && $this->forms->isClosed($form)) {
+            return ['mediaType' => $form['mediaType'], 'name' => self::unusedPropertyName($form['schema']['properties'] ?? null)];
+        }
+
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no JSON object, item or form in its body rejecting additional properties', $operation->key));
     }
 
     /**
@@ -88,7 +110,7 @@ final readonly class BodyTargets
     {
         $body = $this->jsonBody($operation);
         if ($body === null) {
-            throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body for a media type mismatch', $operation->key));
+            throw new UnsupportedGeneration(sprintf('Operation "%s" has no JSON body for a media type mismatch', $operation->key));
         }
         $content = $operation->requestBody['content'] ?? null;
         if (!is_array($content)) {
@@ -112,7 +134,7 @@ final readonly class BodyTargets
      * an operation whose declared parts are all wildcards fails closed rather
      * than promising a contradiction it cannot construct.
      *
-     * @return array{property: non-empty-string, invalid: non-empty-string}
+     * @return array{property: string, invalid: non-empty-string}
      */
     public function partContentTypeMismatch(Operation $operation): array
     {
@@ -129,14 +151,14 @@ final readonly class BodyTargets
                 $invalid .= '-x';
             }
 
-            return ['property' => $property, 'invalid' => $invalid];
+            return ['property' => (string) $property, 'invalid' => $invalid];
         }
 
         if ($wildcard !== null) {
             throw new UnsupportedGeneration(sprintf('Operation "%s" declares wildcard part content type "%s"; a contradicting one cannot be promised', $operation->key, $wildcard));
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required multipart body declaring a part content type', $operation->key));
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no multipart body declaring a part content type', $operation->key));
     }
 
     /**
@@ -150,7 +172,10 @@ final readonly class BodyTargets
      * part list to rewrite — which one a valid case carries is a generation
      * choice, not a document fact — so it declares nothing here.
      *
-     * @return array<non-empty-string, non-empty-string>
+     * A body whose parts are items by position (OAS 3.2) has at least one, so
+     * the first is the one to rewrite.
+     *
+     * @return array<array-key, non-empty-string>
      */
     private function multipartEncoding(Operation $operation): array
     {
@@ -168,6 +193,11 @@ final readonly class BodyTargets
         }
         /** @var array<string, mixed> $definition */
         $definition = $content[$mediaType];
+        if (ListBodies::isPositional($mediaType, $definition, $operation->dialect)) {
+            $first = CaseMaps::arrayOf(CaseMaps::arrayOf($definition['prefixEncoding'] ?? null)[0] ?? $definition['itemEncoding'] ?? null);
+
+            return isset($first['contentType']) && is_string($first['contentType']) && $first['contentType'] !== '' ? [$first['contentType']] : [];
+        }
         $encoding = $definition['encoding'] ?? null;
         $schema = $definition['schema'] ?? null;
         if (!is_array($encoding) || !is_array($schema)) {
@@ -214,7 +244,7 @@ final readonly class BodyTargets
             return $sequence['mediaType'];
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body for a malformed JSON case', $operation->key));
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no JSON body for a malformed JSON case', $operation->key));
     }
 
     /** @return array{mediaType: non-empty-string, definition: array<array-key, mixed>}|null */
@@ -225,6 +255,17 @@ final readonly class BodyTargets
         }
 
         return $this->items->sequence($operation->requestBody['content'] ?? null, $operation->dialect, SchemaDirection::Request);
+    }
+
+    /**
+     * The form a misuse breaks: only where no required JSON body or sequence
+     * takes it.
+     *
+     * @return FormBody|null
+     */
+    public function formBody(Operation $operation): ?array
+    {
+        return $this->jsonBody($operation) === null && $this->sequenceBody($operation) === null ? $this->forms->body($operation) : null;
     }
 
     /** @return array{mediaType: non-empty-string, schema: array<string, mixed>}|null */
@@ -261,7 +302,7 @@ final readonly class BodyTargets
     }
 
     /** @return non-empty-string */
-    private function unusedPropertyName(mixed $properties): string
+    public static function unusedPropertyName(mixed $properties): string
     {
         $name = '__openapi_extra_property__';
         if (is_array($properties)) {

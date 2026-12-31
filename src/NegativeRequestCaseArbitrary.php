@@ -9,11 +9,15 @@ use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ConstructibleCategories;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\FormBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\BodyTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\FormTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ItemTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\JsonBodyWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\QueryStringTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SentBody;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 
 /**
@@ -22,6 +26,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
  * The generated value remains corpus-safe; `misuse` identifies the deliberate
  * invalidation and is never interpreted as a secret or a PSR-7 object.
  *
+ * @psalm-import-type BodyData from ContractSuite
  * @psalm-import-type CaseData from ContractSuite
  * @psalm-import-type QueryStringData from ContractSuite
  * @psalm-import-type ValueTarget from ParameterTargets
@@ -60,14 +65,20 @@ final readonly class NegativeRequestCaseArbitrary
 
     private BodyTargets $bodyTargets;
 
+    private QueryStringTargets $queryStringTargets;
+
     private QueryStrings $queryStrings;
+
+    private FormBodies $forms;
 
     public function __construct(
         private RequestCaseArbitrary $valid = new RequestCaseArbitrary(),
     ) {
         $this->parameterTargets = new ParameterTargets();
         $this->bodyTargets = new BodyTargets();
+        $this->queryStringTargets = new QueryStringTargets();
         $this->queryStrings = new QueryStrings();
+        $this->forms = new FormBodies();
     }
 
     /**
@@ -179,17 +190,29 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
-     * Adds one undeclared property to a required JSON object body whose schema
+     * Adds one undeclared property to a JSON object body whose schema
      * sets `additionalProperties: false`.
      *
      * @return ArbitraryInterface<CaseData>
      */
     public function additionalPropertyForOperation(Operation $operation): ArbitraryInterface
     {
-        $target = $this->bodyTargets->additionalProperty($operation);
-        $name = $target['name'];
+        $sent = SentBody::of($operation);
 
-        return $this->mutateJsonBody($operation, $target['mediaType'], static function (array $case) use ($name): array {
+        try {
+            $target = $this->bodyTargets->additionalProperty($sent);
+        } catch (UnsupportedGeneration $refusal) {
+            return $this->parameter('additional-properties', $operation, [$this->queryStringTargets->undeclaredMember($operation) ?? throw $refusal]);
+        }
+        $name = $target['name'];
+        if (FormTargets::isForm($target['mediaType'])) {
+            return $this->formMisuse($operation, 'additional-properties', [['name' => $name, 'invalid' => 'true']]);
+        }
+        if (!MediaType::isJson($target['mediaType'])) {
+            return $this->itemWitness($sent, 'additional-properties', $target['mediaType'], [['name' => $name, 'invalid' => true]]);
+        }
+
+        return $this->mutateJsonBody($sent, $target['mediaType'], static function (array $case) use ($name): array {
             $body = $case['body'];
             $value = $body['value'] ?? null;
             if ($body === null || !is_array($value)) {
@@ -211,6 +234,7 @@ final readonly class NegativeRequestCaseArbitrary
      */
     public function mediaTypeMismatchForOperation(Operation $operation): ArbitraryInterface
     {
+        $operation = SentBody::of($operation);
         $target = $this->bodyTargets->mediaTypeMismatch($operation);
         $invalid = $target['invalid'];
 
@@ -239,6 +263,7 @@ final readonly class NegativeRequestCaseArbitrary
      */
     public function partContentTypeMismatchForOperation(Operation $operation): ArbitraryInterface
     {
+        $operation = SentBody::of($operation);
         $target = $this->bodyTargets->partContentTypeMismatch($operation);
         $property = $target['property'];
         $invalid = $target['invalid'];
@@ -264,14 +289,19 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
-     * Replaces the required JSON body with a deliberately malformed raw JSON
+     * Replaces the JSON body with a deliberately malformed raw JSON
      * payload under the declared media type.
      *
      * @return ArbitraryInterface<CaseData>
      */
     public function malformedJsonForOperation(Operation $operation): ArbitraryInterface
     {
-        $mediaType = $this->bodyTargets->jsonSyntax($operation);
+        try {
+            $mediaType = $this->bodyTargets->jsonSyntax(SentBody::of($operation));
+        } catch (UnsupportedGeneration $refusal) {
+            return $this->malformedQueryString($operation, $this->queryStringTargets->jsonParameter($operation) ?? throw $refusal);
+        }
+        $operation = SentBody::of($operation);
 
         // Unfiltered, unlike the other two body mutations (#97): this one
         // replaces the body wholesale and never reads the valid case's
@@ -286,8 +316,24 @@ final readonly class NegativeRequestCaseArbitrary
         });
     }
 
+    /** @return ArbitraryInterface<CaseData> */
+    private function malformedQueryString(Operation $operation, string $name): ArbitraryInterface
+    {
+        /** @var ArbitraryInterface<CaseData> $mutated */
+        $mutated = Gen::map($this->withQueryString($operation), static function (array $case) use ($name): array {
+            /** @var CaseData $case */
+            $queryString = $case['querystring'] ?? throw new \LogicException('A querystring misuse needs a querystring value');
+            $case['querystring'] = array_replace($queryString, ['encoding' => 'raw', 'value' => '{"malformed":']);
+            $case['misuse'] = ['kind' => 'json-syntax', 'location' => 'querystring', 'name' => $name];
+
+            return $case;
+        });
+
+        return $mutated;
+    }
+
     /**
-     * Replaces one top-level value of the required JSON body with one that
+     * Replaces one top-level value of the JSON body with one that
      * cannot satisfy its single declared schema type.
      *
      * @return ArbitraryInterface<CaseData>
@@ -298,7 +344,7 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
-     * Replaces one top-level value of the required JSON body with a value
+     * Replaces one top-level value of the JSON body with a value
      * absent from its finite scalar enum.
      *
      * @return ArbitraryInterface<CaseData>
@@ -309,7 +355,7 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
-     * Replaces one top-level value of the required JSON body with a value
+     * Replaces one top-level value of the JSON body with a value
      * other than the single one its `const` admits.
      *
      * @return ArbitraryInterface<CaseData>
@@ -320,7 +366,7 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
-     * Replaces one top-level numeric value of the required JSON body with one
+     * Replaces one top-level numeric value of the JSON body with one
      * just outside its `minimum`/`maximum` bound, honouring exclusive bounds,
      * boolean or numeric.
      *
@@ -332,7 +378,7 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
-     * Replaces one top-level string or array value of the required JSON body
+     * Replaces one top-level string or array value of the JSON body
      * with one whose length falls just outside its `minLength`/`maxLength` or
      * `minItems`/`maxItems` bound.
      *
@@ -344,7 +390,7 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
-     * Replaces one top-level string value of the required JSON body with a
+     * Replaces one top-level string value of the JSON body with a
      * fixed witness that provably violates its asserted `format`.
      *
      * @return ArbitraryInterface<CaseData>
@@ -355,7 +401,7 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
-     * Replaces one top-level string value of the required JSON body with a
+     * Replaces one top-level string value of the JSON body with a
      * searched witness that provably fails its `pattern`; the pattern itself
      * is the oracle, and an exhausted search budget fails closed.
      *
@@ -380,13 +426,17 @@ final readonly class NegativeRequestCaseArbitrary
      */
     private function bodyWitness(string $kind, Operation $operation): ArbitraryInterface
     {
-        $found = $this->bodyTargets->bodyWitness($operation, $kind);
+        $sent = SentBody::of($operation);
+        $found = $this->bodyTargets->bodyWitness($sent, $kind);
         $mediaType = $found['mediaType'];
+        if (FormTargets::isForm($mediaType)) {
+            return $this->formMisuse($operation, $kind, $found['targets']);
+        }
         if (!MediaType::isJson($mediaType)) {
-            return $this->itemWitness($operation, $kind, $mediaType, $found['targets']);
+            return $this->itemWitness($sent, $kind, $mediaType, $found['targets']);
         }
 
-        return $this->overTargets($this->jsonCases($operation, $mediaType, withMembers: $this->namesMember($found['targets'])), $found['targets'], static function (array $target) use ($kind): \Closure {
+        return $this->overTargets($this->jsonCases($sent, $mediaType, withMembers: $this->namesMember($found['targets'])), $found['targets'], static function (array $target) use ($kind): \Closure {
             /** @var array{name: string, invalid: Witness} $target */
             $name = $target['name'];
             $invalid = $target['invalid'];
@@ -422,10 +472,50 @@ final readonly class NegativeRequestCaseArbitrary
     }
 
     /**
+     * Writes one target over a member of a form.
+     *
+     * The form is drawn beside the valid case rather than taken from it: an
+     * optional one is absent from half of them, and an operation may offer
+     * another media type.
+     *
+     * @param Kind|'additional-properties' $kind
+     * @param non-empty-list<array{name: string, invalid: Witness}> $targets
+     * @return ArbitraryInterface<CaseData>
+     */
+    private function formMisuse(Operation $operation, string $kind, array $targets): ArbitraryInterface
+    {
+        $form = $this->bodyTargets->formBody(SentBody::of($operation));
+        if ($form === null) {
+            throw new \LogicException('Form body expected for a form misuse');
+        }
+
+        // The valid case first: it refuses a form that cannot be generated, by name.
+        $valid = $this->valid->forOperation($operation);
+        $body = $this->forms->arbitrary($form['mediaType'], $form['schema'], $form['definition']);
+        /** @var ArbitraryInterface<CaseData> $cases */
+        $cases = Gen::map(Gen::record(['case' => $valid, 'form' => $body]), static function (array $draw): array {
+            /** @var array{case: CaseData, form: BodyData} $draw */
+            return array_replace($draw['case'], ['body' => $draw['form']]);
+        });
+
+        return $this->overTargets($cases, $targets, static function (array $target) use ($kind): \Closure {
+            /** @var array{name: string, invalid: Witness} $target */
+            return static function (array $case) use ($kind, $target): array {
+                /** @var CaseData $case */
+                $body = $case['body'] ?? throw new \LogicException('Form body expected for a form misuse');
+                $case['body'] = array_replace($body, ['value' => array_replace(CaseMaps::arrayOf($body['value'] ?? null), [$target['name'] => $target['invalid']])]);
+                $case['misuse'] = ['kind' => $kind, 'location' => 'body', 'name' => $target['name']];
+
+                return $case;
+            };
+        });
+    }
+
+    /**
      * The same misuse inside the first item of a sequence body (OAS 3.2),
      * built on the valid cases that carry the sequence.
      *
-     * @param Kind $kind
+     * @param Kind|'additional-properties' $kind
      * @param non-empty-list<array{name: string, invalid: Witness}> $targets
      * @return ArbitraryInterface<CaseData>
      */
@@ -461,7 +551,7 @@ final readonly class NegativeRequestCaseArbitrary
      * the valid case left out is carried by the negative one, which is what
      * lets every category target optional parameters at all (#93).
      *
-     * @param 'type'|'enum'|'const'|'boundary'|'length'|'format'|'pattern' $kind
+     * @param Kind|'additional-properties' $kind
      * @param non-empty-list<ValueTarget> $targets
      * @return ArbitraryInterface<CaseData>
      */
@@ -675,14 +765,20 @@ final readonly class NegativeRequestCaseArbitrary
             'additional-properties' => [
                 'kind' => 'additional-properties',
                 'side' => 'body',
-                'find' => fn(): array => $body($this->bodyTargets->additionalProperty($operation)['name']),
+                'find' => function () use ($operation, $body): array {
+                    try {
+                        return $body($this->bodyTargets->additionalProperty(SentBody::of($operation))['name']);
+                    } catch (UnsupportedGeneration $refusal) {
+                        return $this->located([$this->queryStringTargets->undeclaredMember($operation) ?? throw $refusal]);
+                    }
+                },
                 'build' => fn(): ArbitraryInterface => $this->additionalPropertyForOperation($operation),
             ],
             'media-type' => [
                 'kind' => 'media-type',
                 'side' => 'body',
                 'find' => function () use ($operation, $body): array {
-                    $this->bodyTargets->mediaTypeMismatch($operation);
+                    $this->bodyTargets->mediaTypeMismatch(SentBody::of($operation));
 
                     return $body('body');
                 },
@@ -691,14 +787,18 @@ final readonly class NegativeRequestCaseArbitrary
             'part-content-type' => [
                 'kind' => 'part-content-type',
                 'side' => 'body',
-                'find' => fn(): array => $body($this->bodyTargets->partContentTypeMismatch($operation)['property']),
+                'find' => fn(): array => $body($this->bodyTargets->partContentTypeMismatch(SentBody::of($operation))['property']),
                 'build' => fn(): ArbitraryInterface => $this->partContentTypeMismatchForOperation($operation),
             ],
             'json-syntax' => [
                 'kind' => 'json-syntax',
                 'side' => 'body',
                 'find' => function () use ($operation, $body): array {
-                    $this->bodyTargets->jsonSyntax($operation);
+                    try {
+                        $this->bodyTargets->jsonSyntax(SentBody::of($operation));
+                    } catch (UnsupportedGeneration $refusal) {
+                        return [['location' => 'querystring', 'name' => $this->queryStringTargets->jsonParameter($operation) ?? throw $refusal]];
+                    }
 
                     return $body('body');
                 },
@@ -737,7 +837,7 @@ final readonly class NegativeRequestCaseArbitrary
             'side' => 'body',
             'find' => fn(): array => array_map(
                 static fn(array $target): array => ['location' => 'body', 'name' => $target['name']],
-                $this->bodyTargets->bodyWitness($operation, $kind)['targets'],
+                $this->bodyTargets->bodyWitness(SentBody::of($operation), $kind)['targets'],
             ),
             'build' => $build,
         ];
