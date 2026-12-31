@@ -47,6 +47,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\PatternWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ResponseTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SchemaProbe;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\TextWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\UndeclaredMediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\WitnessCheck;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
@@ -128,6 +129,7 @@ use function Rasuvaeff\Understudy\verify;
 #[Covers(ParameterSchemas::class)]
 #[Covers(ParameterSerializer::class)]
 #[Covers(ParameterTargets::class)]
+#[Covers(TextWitness::class)]
 #[Covers(PatternWitness::class)]
 #[Covers(Psr15Transport::class)]
 #[Covers(RedactionPolicy::class)]
@@ -789,10 +791,10 @@ final class ContractSuiteTest
     // Over 18 seeds each half-an-operation branch was drawn 14-15 times on
     // average and 5 at the least, and one run in the suite drew 2, so those
     // gates are 0.1% (2 cases).
-    // 0.28.0 brought 59 operations and 1650 runs, 0.29.0 61 and 1750. The one
+    // 0.28.0 brought 59 operations and 1650 runs, 0.29.0 61 and 1750, 0.30.0 62 and 1780. The one
     // gate still at 1.0% was more than half of what an operation gets by then
     // (1.6%) and landed on 16 of 1650, so it is a third of it like the rest.
-    #[Property(runs: 1750, generators: [ZooContracts::class, 'taggedCase'])]
+    #[Property(runs: 1780, generators: [ZooContracts::class, 'taggedCase'])]
     public function zooValidCasesPassTheBuiltInChecks(array $tagged): void
     {
         $key = $tagged['key'];

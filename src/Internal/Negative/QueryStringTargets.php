@@ -8,7 +8,6 @@ use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
-use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 
 /**
  * Finds what a value category can invalidate inside an `in: querystring`
@@ -88,21 +87,7 @@ final readonly class QueryStringTargets
         if ($encoding === 'raw') {
             return [['member' => null, 'schema' => $schema]];
         }
-        $found = [];
-        /** @var array<array-key, mixed> $properties */
-        $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
-        foreach (array_keys($properties) as $member) {
-            $property = $properties[$member];
-            if (!is_array($property) || array_is_list($property)) {
-                continue;
-            }
-            /** @var array<string, mixed> $property */
-            if (($property[SchemaDirection::Request->foreignFlag()] ?? false) === true || SchemaShape::isArray($property) || SchemaShape::isObject($property)) {
-                continue;
-            }
-            $found[] = ['member' => (string) $member, 'schema' => $property];
-        }
 
-        return $found;
+        return TextWitness::members($schema);
     }
 }

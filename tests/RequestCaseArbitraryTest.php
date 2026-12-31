@@ -44,6 +44,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\PatternWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ResponseTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SchemaProbe;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\TextWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\UndeclaredMediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\WitnessCheck;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ParameterSchemas;
@@ -95,6 +96,7 @@ use Testo\Test;
 #[Covers(Presence::class)]
 #[Covers(NegativeRequestCaseArbitrary::class)]
 #[Covers(ParameterTargets::class)]
+#[Covers(TextWitness::class)]
 #[Covers(PatternWitness::class)]
 #[Covers(BodyTargets::class)]
 #[Covers(JsonBodyWitness::class)]
@@ -2007,7 +2009,7 @@ final class RequestCaseArbitraryTest
         foreach ([
             fn(): ArbitraryInterface => $negative->bodyEnumMismatchForOperation($this->bodyOperation(['application/json' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'string']]]]])),
             fn(): ArbitraryInterface => $negative->bodyTypeMismatchForOperation($this->bodyOperation(['application/json' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'integer']]]]], required: false)),
-            fn(): ArbitraryInterface => $negative->bodyBoundaryMismatchForOperation($this->bodyOperation(['application/x-www-form-urlencoded' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'integer', 'minimum' => 1]]]]])),
+            fn(): ArbitraryInterface => $negative->bodyBoundaryMismatchForOperation($this->bodyOperation(['multipart/form-data' => ['schema' => ['type' => 'object', 'properties' => ['a' => ['type' => 'integer', 'minimum' => 1]]]]])),
             fn(): ArbitraryInterface => $negative->bodyFormatMismatchForOperation($this->queryParamOperation(['type' => 'string'])),
         ] as $build) {
             try {

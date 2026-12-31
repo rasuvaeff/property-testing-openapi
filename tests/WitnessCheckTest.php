@@ -15,6 +15,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\FormatRefusal;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ResponseTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SchemaProbe;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\TextWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\WitnessCheck;
 use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 use Rasuvaeff\PropertyTesting\Property;
@@ -28,6 +29,7 @@ use Testo\Test;
 #[Covers(WitnessCheck::class)]
 #[Covers(FormatRefusal::class)]
 #[Covers(ParameterTargets::class)]
+#[Covers(TextWitness::class)]
 final class WitnessCheckTest
 {
     private WitnessCheck $check;

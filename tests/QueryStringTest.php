@@ -18,6 +18,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\DocumentExamples;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MultipartWriter;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\QueryStringTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\TextWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\InvalidCase;
 use Rasuvaeff\PropertyTesting\OpenApi\NegativeRequestCaseArbitrary;
@@ -42,6 +43,7 @@ use Testo\Test;
 #[Covers(QueryStrings::class)]
 #[Covers(QueryStringTargets::class)]
 #[Covers(ParameterTargets::class)]
+#[Covers(TextWitness::class)]
 #[Covers(RequestCaseArbitrary::class)]
 #[Covers(NegativeRequestCaseArbitrary::class)]
 #[Covers(RequestMaterializer::class)]

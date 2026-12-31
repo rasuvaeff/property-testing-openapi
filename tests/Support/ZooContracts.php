@@ -34,7 +34,7 @@ final class ZooContracts
         'composed.create', 'codes.create', 'nullableObjects.create', 'years.create', 'annotated.create',
         'parts.create', 'owners.create',
         'prices.create', 'batches.create', 'hosts.create', 'notes.create', 'blobs.put',
-        'animals.create', 'contacts.create', 'memos.create', 'charges.list', 'charges.create', 'parties.create', 'notes.put',
+        'animals.create', 'contacts.create', 'memos.create', 'charges.list', 'charges.create', 'parties.create', 'notes.put', 'preferences.update',
         'reports.get', 'filters.query', 'audits.get', 'lookups.get', 'sessions.get', 'documents.copy',
         'imports.create', 'sequences.create', 'signals.create', 'bundles.create',
     ];
@@ -738,6 +738,20 @@ final class ZooContracts
                             'origin' => ['style' => 'deepObject', 'explode' => true],
                         ],
                     ]]],
+                    'responses' => ['204' => []],
+                ]],
+                // A form that may be left out: only a misuse has to send it.
+                '/preferences' => ['patch' => [
+                    'operationId' => 'preferences.update',
+                    'requestBody' => ['content' => ['application/x-www-form-urlencoded' => ['schema' => [
+                        'type' => 'object',
+                        'additionalProperties' => false,
+                        'properties' => [
+                            'locale' => ['type' => 'string', 'enum' => ['en', 'ru']],
+                            'size' => ['type' => 'integer', 'minimum' => 1, 'maximum' => 9],
+                            'nick' => ['type' => 'string', 'minLength' => 2, 'maxLength' => 5],
+                        ],
+                    ]]]],
                     'responses' => ['204' => []],
                 ]],
                 // A union beside other assertions, and `oneOf` branches apart by what they require.

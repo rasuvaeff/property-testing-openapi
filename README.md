@@ -456,6 +456,16 @@ declaration order; `not` schemas and type unions are skipped (an OAS 3.0
 admitted in addition to them, not instead); and a
 body declared under several media types is mutated on its JSON alternative
 only. Nested properties are not reached yet.
+
+Where the operation has no required JSON body, these seven categories and
+`additionalPropertyForOperation()` break an
+`application/x-www-form-urlencoded` body instead, required or not: the misuse
+always sends the form, and a form that is sent is judged. The target is a
+scalar member written as one pair, and the witness is text, as in a parameter.
+A list, an object, a member with an `encoding` of `style: deepObject` or with
+a `contentType`, and a numeric name are left alone. A form that names members
+by `patternProperties` gets no additional property.
+
 Resulting requests are expected to
 fail contract validation before a transport is called; other negative
 categories remain unsupported until they have their own invalidation oracle.

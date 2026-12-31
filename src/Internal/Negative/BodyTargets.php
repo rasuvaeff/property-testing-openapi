@@ -20,6 +20,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
  *
  * @psalm-import-type Kind from JsonBodyWitness
  * @psalm-import-type Witness from JsonBodyWitness
+ * @psalm-import-type FormBody from FormTargets
  */
 final readonly class BodyTargets
 {
@@ -28,6 +29,7 @@ final readonly class BodyTargets
         private JsonBodyWitness $witnesses = new JsonBodyWitness(),
         private RequestSchemas $schemas = new RequestSchemas(),
         private ItemTargets $items = new ItemTargets(),
+        private FormTargets $forms = new FormTargets(),
     ) {}
 
     /**
@@ -40,7 +42,7 @@ final readonly class BodyTargets
      *
      * @param Kind $kind
      * Without a JSON body it is the first item of a sequence (OAS 3.2) that
-     * carries the value.
+     * carries the value, and without either a scalar member of a form.
      *
      * @return array{mediaType: non-empty-string, targets: non-empty-list<array{name: string, invalid: Witness}>}
      */
@@ -61,7 +63,15 @@ final readonly class BodyTargets
             }
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body value with a constructible %s mismatch', $operation->key, $kind));
+        $form = $this->formBody($operation);
+        if ($form !== null) {
+            $targets = $this->forms->values($operation, $form, $kind);
+            if ($targets !== []) {
+                return ['mediaType' => $form['mediaType'], 'targets' => $targets];
+            }
+        }
+
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body value and no form member with a constructible %s mismatch', $operation->key, $kind));
     }
 
     /** @return array{mediaType: non-empty-string, name: non-empty-string} */
@@ -75,7 +85,12 @@ final readonly class BodyTargets
             return ['mediaType' => $body['mediaType'], 'name' => $this->unusedPropertyName($body['schema']['properties'] ?? null)];
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON object body rejecting additional properties', $operation->key));
+        $form = $this->formBody($operation);
+        if ($form !== null && $this->forms->isClosed($form)) {
+            return ['mediaType' => $form['mediaType'], 'name' => $this->unusedPropertyName($form['schema']['properties'] ?? null)];
+        }
+
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON object body and no form rejecting additional properties', $operation->key));
     }
 
     /**
@@ -225,6 +240,17 @@ final readonly class BodyTargets
         }
 
         return $this->items->sequence($operation->requestBody['content'] ?? null, $operation->dialect, SchemaDirection::Request);
+    }
+
+    /**
+     * The form a misuse breaks: only where no required JSON body or sequence
+     * takes it.
+     *
+     * @return FormBody|null
+     */
+    public function formBody(Operation $operation): ?array
+    {
+        return $this->jsonBody($operation) === null && $this->sequenceBody($operation) === null ? $this->forms->body($operation) : null;
     }
 
     /** @return array{mediaType: non-empty-string, schema: array<string, mixed>}|null */

@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+- **Added:** negative cases for `application/x-www-form-urlencoded` bodies:
+  type, enum, const, bounds, length, format and pattern of a scalar member, and
+  an undeclared member. The form does not have to be required. In the Stripe
+  document 165 operations have no negative case instead of 370, and those have
+  nothing to break.
+- **Changed:** `anyForOperation()` and `negativeCoverage()` include the new
+  categories for operations with such a body, so their draws move. No other
+  operation is affected.
+
 ## 0.29.0 — 2026-12-31
 
 Unions as published documents write them (#197). Every JSON response of the Stripe

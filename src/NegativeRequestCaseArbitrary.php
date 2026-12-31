@@ -9,8 +9,10 @@ use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\ConstructibleCategories;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\FormBodies;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\BodyTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\FormTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ItemTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\JsonBodyWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
@@ -22,6 +24,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
  * The generated value remains corpus-safe; `misuse` identifies the deliberate
  * invalidation and is never interpreted as a secret or a PSR-7 object.
  *
+ * @psalm-import-type BodyData from ContractSuite
  * @psalm-import-type CaseData from ContractSuite
  * @psalm-import-type QueryStringData from ContractSuite
  * @psalm-import-type ValueTarget from ParameterTargets
@@ -62,12 +65,15 @@ final readonly class NegativeRequestCaseArbitrary
 
     private QueryStrings $queryStrings;
 
+    private FormBodies $forms;
+
     public function __construct(
         private RequestCaseArbitrary $valid = new RequestCaseArbitrary(),
     ) {
         $this->parameterTargets = new ParameterTargets();
         $this->bodyTargets = new BodyTargets();
         $this->queryStrings = new QueryStrings();
+        $this->forms = new FormBodies();
     }
 
     /**
@@ -188,6 +194,9 @@ final readonly class NegativeRequestCaseArbitrary
     {
         $target = $this->bodyTargets->additionalProperty($operation);
         $name = $target['name'];
+        if (FormTargets::isForm($target['mediaType'])) {
+            return $this->formMisuse($operation, 'additional-properties', [['name' => $name, 'invalid' => 'true']]);
+        }
 
         return $this->mutateJsonBody($operation, $target['mediaType'], static function (array $case) use ($name): array {
             $body = $case['body'];
@@ -382,6 +391,9 @@ final readonly class NegativeRequestCaseArbitrary
     {
         $found = $this->bodyTargets->bodyWitness($operation, $kind);
         $mediaType = $found['mediaType'];
+        if (FormTargets::isForm($mediaType)) {
+            return $this->formMisuse($operation, $kind, $found['targets']);
+        }
         if (!MediaType::isJson($mediaType)) {
             return $this->itemWitness($operation, $kind, $mediaType, $found['targets']);
         }
@@ -415,6 +427,48 @@ final readonly class NegativeRequestCaseArbitrary
                 }
                 $case['body'] = ['mediaType' => $body['mediaType'], 'encoding' => 'json', 'value' => $value];
                 $case['misuse'] = ['kind' => $kind, 'location' => 'body', 'name' => $name];
+
+                return $case;
+            };
+        });
+    }
+
+    /**
+     * Writes one target over a member of a form.
+     *
+     * The form is drawn beside the valid case rather than taken from it: an
+     * optional one is absent from half of them, and an operation may offer
+     * another media type.
+     *
+     * @param Kind|'additional-properties' $kind
+     * @param non-empty-list<array{name: string, invalid: Witness}> $targets
+     * @return ArbitraryInterface<CaseData>
+     */
+    private function formMisuse(Operation $operation, string $kind, array $targets): ArbitraryInterface
+    {
+        $form = $this->bodyTargets->formBody($operation);
+        if ($form === null) {
+            throw new \LogicException('Form body expected for a form misuse');
+        }
+
+        try {
+            $body = $this->forms->arbitrary($form['mediaType'], $form['schema'], $form['definition']);
+        } catch (UnsupportedGeneration $refusal) {
+            throw $refusal->inOperation($operation->key, sprintf('request body "%s"', $form['mediaType']));
+        }
+        /** @var ArbitraryInterface<CaseData> $cases */
+        $cases = Gen::map(Gen::record(['case' => $this->valid->forOperation($operation), 'form' => $body]), static function (array $draw): array {
+            /** @var array{case: CaseData, form: BodyData} $draw */
+            return array_replace($draw['case'], ['body' => $draw['form']]);
+        });
+
+        return $this->overTargets($cases, $targets, static function (array $target) use ($kind): \Closure {
+            /** @var array{name: string, invalid: Witness} $target */
+            return static function (array $case) use ($kind, $target): array {
+                /** @var CaseData $case */
+                $body = $case['body'] ?? throw new \LogicException('Form body expected for a form misuse');
+                $case['body'] = array_replace($body, ['value' => array_replace(CaseMaps::arrayOf($body['value'] ?? null), [$target['name'] => $target['invalid']])]);
+                $case['misuse'] = ['kind' => $kind, 'location' => 'body', 'name' => $target['name']];
 
                 return $case;
             };

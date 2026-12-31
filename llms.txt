@@ -183,6 +183,10 @@ Public API:
   skipped (an OAS 3.0 `nullable` property keeps its other keywords' cases),
   and a body declared under several media types is mutated on
   its JSON alternative only. Nested properties are not reached.
+  Without a required JSON body these and `additionalPropertyForOperation` break
+  an `application/x-www-form-urlencoded` body, required or not: a scalar member
+  written as one pair, with a text witness. Lists, objects, `deepObject` and
+  `contentType` members and numeric names are left alone.
 - `UnsupportedGeneration` for unsupported schema/body/parameter input;
   `InvalidCase` (`InvalidArgumentException`) for a hand-written case that
   lacks the exported shape — a missing key is named (`Case is missing the

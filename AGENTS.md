@@ -481,6 +481,9 @@ A document this package builds only to prove a refusal must not go through
 one by signature, and that is the only path such a shape can still travel in
 production.
 
+- **A form misuse does not need a required form.** `FormTargets` draws the form
+  beside the valid case and always sends it. The JSON misuses still need a
+  required body: they filter the valid cases, and lifting that moves draws.
 - **A budget of the generator is not a fact of the document.**
   `MAX_COLLECTION_SIZE` bounds what is added to a value, never the members a
   schema declares: as `maxProperties` it refused real response objects under a
