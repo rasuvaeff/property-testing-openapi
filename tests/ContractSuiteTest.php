@@ -759,6 +759,25 @@ final class ContractSuiteTest
     }
 
     /**
+     * An operation declared and not listed is checked by nothing here, and the
+     * corpus recorded for the contract holds its description and no request.
+     */
+    public function everyZooOperationIsDrawnOrRefused(): void
+    {
+        $declared = [];
+        foreach ([ZooContracts::contract(), ZooContracts::legacy(), ZooContracts::modern()] as $contract) {
+            foreach ($contract->operations() as $operation) {
+                $declared[] = $operation->key;
+            }
+        }
+        $listed = [...ZooContracts::VALID_OPERATIONS, ...ZooContracts::REFUSED_OPERATIONS];
+        sort($declared);
+        sort($listed);
+
+        Assert::same($declared, $listed);
+    }
+
+    /**
      * The zoo: every schema feature the valid phase has to get right runs
      * end to end — materialize, validate before transport, transport, validate
      * the exchange — with the contract as the oracle.
@@ -791,10 +810,11 @@ final class ContractSuiteTest
     // Over 18 seeds each half-an-operation branch was drawn 14-15 times on
     // average and 5 at the least, and one run in the suite drew 2, so those
     // gates are 0.1% (2 cases).
-    // 0.28.0 brought 59 operations and 1650 runs, 0.29.0 61 and 1750, 0.30.0 62 and 1780. The one
+    // 0.28.0 brought 59 operations and 1650 runs, 0.29.0 61 and 1750, 0.30.0 62 and 1780,
+    // 1.0.0 63 and 1810. The one
     // gate still at 1.0% was more than half of what an operation gets by then
     // (1.6%) and landed on 16 of 1650, so it is a third of it like the rest.
-    #[Property(runs: 1780, generators: [ZooContracts::class, 'taggedCase'])]
+    #[Property(runs: 1810, generators: [ZooContracts::class, 'taggedCase'])]
     public function zooValidCasesPassTheBuiltInChecks(array $tagged): void
     {
         $key = $tagged['key'];
@@ -959,7 +979,7 @@ final class ContractSuiteTest
     {
         $factory = new Psr17Factory();
         $suite = ContractSuite::fromContract(ZooContracts::contract(), $factory, $factory)
-            ->operations(['uuid.get', 'links.get', 'conflict.create'])
+            ->operations(ZooContracts::REFUSED_OPERATIONS)
             ->allowUnsafeOperations();
 
         foreach ([

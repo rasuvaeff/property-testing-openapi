@@ -171,7 +171,7 @@ into the monorepo) plus `git config --global --add safe.directory "*"`.
   + `ContractSuiteTest::zooValidCasesPassTheBuiltInChecks`: one operation per
   schema feature, checked through materialize → validate → transport →
   validate the exchange. Add a zoo operation with every new keyword or
-  location rule; a unit test on the compiler alone does not prove the wire.
+  location rule, to the document and to `VALID_OPERATIONS`; a unit test on the compiler alone does not prove the wire.
 - The zoo doubles as the source of `openapi-contract`'s generated corpus.
   `bin/record-openapi-corpus` (monorepo root) replays `ZooContracts::document()`
   and `legacyDocument()`/`modernDocument()` (OAS 3.2) through the generator and freezes the cases as JSON

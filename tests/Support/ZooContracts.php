@@ -29,7 +29,7 @@ final class ZooContracts
         'delimited.get', 'reserved.get', 'unions.get', 'uploads.create', 'dual.create',
         'encoded.create', 'mixed.create', 'numeric.create', 'headers.get', 'verified.get',
         'search.get', 'narrowed.create', 'bounded.create', 'pages.get', 'profiles.create',
-        'labels.get', 'patternLabels.create', 'sparse.create', 'amounts.create', 'settings.create', 'precise.get',
+        'labels.get', 'labels.search', 'patternLabels.create', 'sparse.create', 'amounts.create', 'settings.create', 'precise.get',
         'tree.create', 'shipments.create',
         'composed.create', 'codes.create', 'nullableObjects.create', 'years.create', 'annotated.create',
         'parts.create', 'owners.create',
@@ -38,6 +38,13 @@ final class ZooContracts
         'reports.get', 'filters.query', 'audits.get', 'lookups.get', 'sessions.get', 'documents.copy',
         'imports.create', 'sequences.create', 'signals.create', 'bundles.create',
     ];
+
+    /**
+     * The operations the generator refuses, declared to pin the reason.
+     *
+     * @var list<string>
+     */
+    public const array REFUSED_OPERATIONS = ['uuid.get', 'links.get', 'conflict.create'];
 
     /**
      * The operations declared by the OAS 3.0 document, where `nullable` is a
