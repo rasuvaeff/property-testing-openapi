@@ -211,6 +211,8 @@ final class ContractSuite
     }
 
     /**
+     * @internal {@see OperationProperty} records what a run did not exercise
+     *
      * Records into the configured {@see OperationCoverage}, if any, a part
      * of an operation the run did not exercise; {@see OperationProperty}
      * calls it for a skipped negative phase and for every request media

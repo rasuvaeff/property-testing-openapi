@@ -32,26 +32,31 @@ final class CheckFailed extends \RuntimeException implements OpenApiPropertyTest
         parent::__construct($message);
     }
 
+    /** @internal the package raises its own failures */
     public static function invalidGeneratedRequest(string $operationKey, ValidationResult $result): self
     {
         return self::withResult(self::diagnostics(sprintf('Generated request for operation "%s" is invalid before transport', $operationKey), $result), $result);
     }
 
+    /** @internal the package raises its own failures */
     public static function unexpectedlyValidRequest(string $operationKey): self
     {
         return new self(sprintf('Negative request case for operation "%s" is unexpectedly valid before transport', $operationKey));
     }
 
+    /** @internal the package raises its own failures */
     public static function serverError(string $operationKey, int $status): self
     {
         return new self(sprintf('Operation "%s" responded with server error status %d', $operationKey, $status));
     }
 
+    /** @internal the package raises its own failures */
     public static function notRejected(string $operationKey, int $status): self
     {
         return new self(sprintf('Operation "%s" answered an invalid request with status %d outside the rejection policy', $operationKey, $status));
     }
 
+    /** @internal the package raises its own failures */
     public static function exchangeViolations(string $operationKey, ValidationResult $result): self
     {
         return self::withResult(self::diagnostics(sprintf('Exchange for operation "%s" violates the contract', $operationKey), $result), $result);

@@ -98,6 +98,8 @@ final readonly class ResponseCaseArbitrary
     }
 
     /**
+     * @internal {@see NegativeResponseCaseArbitrary} breaks the schema it returns
+     *
      * The JSON media type and response-direction schema the body of a status
      * is generated from, or `null` when the Response Object declares no
      * content.

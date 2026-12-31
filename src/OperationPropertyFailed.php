@@ -34,6 +34,8 @@ final class OperationPropertyFailed extends \RuntimeException implements OpenApi
     }
 
     /**
+     * @internal the package raises its own failures
+     *
      * @param 'valid'|'negative' $phase
      * @param array<string, mixed> $case the case as generated
      * @param array<string, mixed> $redactedCase the case as the message may
@@ -77,6 +79,8 @@ final class OperationPropertyFailed extends \RuntimeException implements OpenApi
     }
 
     /**
+     * @internal the package raises its own failures
+     *
      * @param 'valid'|'negative' $phase
      * @param array<string, mixed> $redactedCase the shrunk case as the
      *        message may print it

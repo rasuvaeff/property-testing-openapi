@@ -59,6 +59,37 @@ final class RequestCaseArbitraryPartsTest
         yield 'past the budget with room declared' => [['minItems' => 18, 'maxItems' => 30], 18, 18];
     }
 
+    /**
+     * An extra of a form is a value of `additionalProperties`, and an object
+     * that needs none gets none.
+     */
+    #[DataProvider('formExtrasProvider')]
+    public function anExtraOfAFormKeepsItsSchema(array $schema, bool $drawn): void
+    {
+        $operation = new Operation(key: 'op', operationId: 'op', method: 'POST', path: '/op', requestBody: ['required' => false, 'content' => ['application/x-www-form-urlencoded' => ['schema' => ['type' => 'object', 'additionalProperties' => ['type' => 'integer']] + $schema]]]);
+        $arbitrary = (new RequestCaseArbitrary())->forOperation($operation);
+        $declared = $schema['properties'] ?? [];
+        $extras = [];
+        foreach (range(1, 40) as $seed) {
+            $extras = [...$extras, ...array_values(array_diff_key($arbitrary->generate(new Random($seed))->value['body']['value'] ?? [], $declared))];
+        }
+
+        Assert::same($extras !== [], $drawn);
+        Assert::same(array_filter($extras, static fn(mixed $extra): bool => !is_int($extra)), []);
+    }
+
+    public static function formExtrasProvider(): iterable
+    {
+        $members = ['properties' => ['a' => ['type' => 'boolean'], 'b' => ['type' => 'boolean']]];
+        yield 'none needed' => [$members, false];
+        yield 'none needed beside a required member' => [$members + ['required' => ['a']], false];
+        yield 'a floor of zero' => [$members + ['minProperties' => 0], false];
+        yield 'a floor the declared members meet' => [$members + ['minProperties' => 2], true];
+        yield 'a floor above them' => [$members + ['minProperties' => 4], true];
+        yield 'a required member that is not declared' => [$members + ['required' => ['a', 'c']], true];
+        yield 'no declared member' => [[], true];
+    }
+
     public function anObjectParameterKeepsEveryMember(): void
     {
         $operation = new Operation(key: 'op', operationId: 'op', method: 'GET', path: '/op', parameters: [[

@@ -191,6 +191,44 @@ final class CompositionArbitrariesTest
         }
     }
 
+    /** The refusal names the keyword that leaves nothing, not the probe that notices it. */
+    #[DataProvider('emptiedByNotProvider')]
+    public function aNotThatLeavesNothingIsRefusedByName(array $schema, string $message): void
+    {
+        Expect::exception(UnsupportedGeneration::class)
+            ->withMessage('Unsupported OpenAPI schema generation: ' . $message);
+        (new SchemaArbitraryCompiler())->compile($schema);
+    }
+
+    public static function emptiedByNotProvider(): iterable
+    {
+        yield 'the only const' => [['const' => 'x', 'not' => ['const' => 'x']], 'not excludes the only const value'];
+        yield 'every enum member' => [['enum' => ['x', 'y'], 'not' => ['enum' => ['y', 'x', 'z']]], 'not excludes every enum value'];
+        yield 'a const by an enum' => [['const' => 'x', 'not' => ['enum' => ['x']]], 'not excludes every value the source schema can generate'];
+        yield 'an enum by a const' => [['enum' => ['x'], 'not' => ['const' => 'x']], 'not excludes every value the source schema can generate'];
+    }
+
+    public function aNotThatLeavesSomethingIsDrawn(): void
+    {
+        foreach (Gen::sample((new SchemaArbitraryCompiler())->compile(['enum' => ['x', 'y', 'z'], 'not' => ['enum' => ['x', 'z']]]), count: 5, seed: 3) as $value) {
+            Assert::same($value, 'y');
+        }
+        foreach (Gen::sample((new SchemaArbitraryCompiler())->compile(['const' => 'x', 'not' => ['const' => 'y']]), count: 3, seed: 3) as $value) {
+            Assert::same($value, 'x');
+        }
+    }
+
+    /** One branch admits `null` and the other does not, so it is a value of the union. */
+    public function aTaggedOneOfDrawsTheNullOneBranchAdmits(): void
+    {
+        $branch = static fn(string $tag, array $type): array => ['type' => $type, 'required' => ['t'], 'additionalProperties' => false, 'properties' => ['t' => ['const' => $tag]]];
+        $one = Gen::sample((new SchemaArbitraryCompiler())->compile(['oneOf' => [$branch('a', ['object', 'null']), $branch('b', ['object'])]]), count: 60, seed: 4);
+        $both = Gen::sample((new SchemaArbitraryCompiler())->compile(['oneOf' => [$branch('a', ['object', 'null']), $branch('b', ['object', 'null'])]]), count: 60, seed: 4);
+
+        Assert::true(in_array(null, $one, strict: true));
+        Assert::false(in_array(null, $both, strict: true));
+    }
+
     public function aNotTypeEqualToTheDeclaredTypeIsRefused(): void
     {
         Expect::exception(UnsupportedGeneration::class)

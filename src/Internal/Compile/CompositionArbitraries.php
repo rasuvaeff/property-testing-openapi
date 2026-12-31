@@ -8,7 +8,6 @@ use Rasuvaeff\OpenApiContract\SchemaCheck;
 use Rasuvaeff\PropertyTesting\ArbitraryInterface;
 use Rasuvaeff\PropertyTesting\Gen;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Probe;
-use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 use Rasuvaeff\PropertyTesting\OpenApi\SchemaArbitraryCompiler;
 use Rasuvaeff\PropertyTesting\OpenApi\UnsupportedGeneration;
 
@@ -71,8 +70,7 @@ final readonly class CompositionArbitraries
             if ($siblings !== []) {
                 return $this->distributed($keyword, $schemas, $siblings);
             }
-            $tagged = false;
-            if ($keyword === 'oneOf' && !$this->areDisjoint($schemas) && !($tagged = $this->areTagged($schemas))) {
+            if ($keyword === 'oneOf' && !$this->areDisjoint($schemas)) {
                 $numeric = $this->integerAndNumberBranches($schemas);
                 if ($numeric === null) {
                     return $this->separatedOneOf($schemas);
@@ -97,10 +95,9 @@ final readonly class CompositionArbitraries
             if ($pairs === []) {
                 throw new Unproducible($keyword);
             }
-            if ($tagged || ($keyword === 'oneOf' && count(array_filter($schemas, $this->unions->admitsNull(...))) > 1)) {
-                // The tag proves a drawn object valid against one branch only;
-                // a `null` carries no tag, and two nullable branches both
-                // admit it (#185).
+            if ($keyword === 'oneOf' && count(array_filter($schemas, $this->unions->admitsNull(...))) > 1) {
+                // The types tell the branches apart, and two nullable ones
+                // both admit a `null` (#185).
                 return $this->withoutNull($pairs);
             }
 
@@ -694,97 +691,6 @@ final readonly class CompositionArbitraries
     }
 
     /**
-     * Whether the branches are objects told apart by one property: a
-     * property every branch requires and pins with a `const` or an `enum`,
-     * and no two branches admit the same value of (#167). A value drawn from
-     * one branch carries one of its own values there, which every other
-     * branch rejects — so it is valid against exactly one branch, which is
-     * what `oneOf` asks, without a filter. A branch that is a reference into
-     * `$defs` is read through it; a branch the property cannot be read off
-     * (an `allOf`, a nested `oneOf`) keeps the union refused.
-     *
-     * @param list<array<string, mixed>> $branches
-     */
-    private function areTagged(array $branches): bool
-    {
-        $tags = [];
-        foreach ($branches as $index => $branch) {
-            if (array_key_exists('$ref', $branch)) {
-                $branch = $this->definitions->target($branch['$ref'])[1];
-            }
-            $tags[$index] = $this->pinnedProperties($branch);
-        }
-        $candidates = array_keys($tags[0] ?? []);
-        foreach ($candidates as $name) {
-            $seen = [];
-            foreach ($tags as $pinned) {
-                if (!array_key_exists($name, $pinned)) {
-                    continue 2;
-                }
-                foreach ($pinned[$name] as $key) {
-                    if (isset($seen[$key])) {
-                        continue 3;
-                    }
-                }
-                foreach ($pinned[$name] as $key) {
-                    $seen[$key] = true;
-                }
-            }
-
-            return true;
-        }
-
-        return false;
-    }
-
-    /**
-     * The required properties of an object schema that a `const` or an
-     * `enum` pins to a finite set of values, by name.
-     *
-     * @param array<string, mixed> $schema
-     * @return array<string, list<string>> the comparable key of each value
-     */
-    private function pinnedProperties(array $schema): array
-    {
-        $required = $schema['required'] ?? null;
-        $properties = $schema['properties'] ?? null;
-        if (!SchemaShape::isObject($schema) || !is_array($required) || !is_array($properties)) {
-            return [];
-        }
-        $pinned = [];
-        /** @var mixed $name */
-        foreach ($required as $name) {
-            if (!is_string($name) || !is_array($properties[$name] ?? null)) {
-                continue;
-            }
-            /** @var array<array-key, mixed> $property */
-            $property = $properties[$name];
-            $values = array_key_exists('const', $property) ? [$property['const']] : $this->members($property['enum'] ?? null);
-            if ($values === null) {
-                continue;
-            }
-            $keys = [];
-            /** @var mixed $value */
-            foreach ($values as $value) {
-                $key = SchemaFacts::literalKey($value);
-                if ($key === null) {
-                    continue 2;
-                }
-                $keys[] = $key;
-            }
-            $pinned[$name] = $keys;
-        }
-
-        return $pinned;
-    }
-
-    /** @return null|non-empty-list<mixed> */
-    private function members(mixed $enum): ?array
-    {
-        return is_array($enum) && $enum !== [] ? array_values($enum) : null;
-    }
-
-    /**
      * A branch that would unfold more definitions past the last level, beside
      * one that would not.
      *
@@ -868,8 +774,8 @@ final readonly class CompositionArbitraries
     }
 
     /**
-     * `oneOf` over branches that no single property tells apart: every pair
-     * is separated on its own, by a type, a literal, a member the other branch
+     * `oneOf` over branches their types do not tell apart: every pair is
+     * separated on its own, by a type, a literal, a member the other branch
      * forbids, or a member the other branch requires and this one leaves out
      * ({@see UnionBranches::separation()}). A value of one branch is then
      * refused by every other, which is what `oneOf` asks, without a filter.

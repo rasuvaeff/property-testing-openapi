@@ -24,7 +24,7 @@ before it reaches a transport.
 
 - PHP 8.3 – 8.6
 - `ext-mbstring`
-- `rasuvaeff/openapi-contract` ^0.23 and `rasuvaeff/property-testing-core` ^1.0
+- `rasuvaeff/openapi-contract` ^1.0 and `rasuvaeff/property-testing-core` ^1.0
 - `psr/http-message`, `psr/http-factory` and `psr/http-server-handler`
   implementations — a PSR-17 factory materializes requests, and `ContractSuite`
   drives a PSR-15 handler in process
@@ -956,6 +956,21 @@ request generator cannot make the server produce every documented 404 or 409.
 The record is process-local by design; under process isolation or parallel
 workers write one JSON report per process and merge the lists outside the
 package.
+
+## Compatibility policy
+
+What a version number promises from 1.0 on.
+
+| # | Subject | Promise |
+|---|---|---|
+| 1 | **Scope** | The public API is every type marked `@api`, without its members marked `@internal`. Everything `@internal` may change in any release. |
+| 2 | **Seed → values** | *Not* under SemVer. A minor release may change what a seed generates, and the changelog says so. Keep a failure as its case, not as its seed. |
+| 3 | **Cases** | `CaseData` and `ResponseCaseData` gain only optional keys within a major version: a case recorded by 1.0 is still accepted by the materializers and by `checkValid()`, `checkNegative()`, `reproduce()` and `redact()`. |
+| 4 | **What is generated** | A minor release may generate what used to be refused, add a kind of misuse with its method, or refuse at compile time what never produced a usable case. |
+| 5 | **Report** | `CoverageReport::toArray()` and `toJson()` keep their keys and may gain new ones in a minor release. |
+| 6 | **Message texts** | Exception messages, skip reasons and the rendered curl command may be reworded in a minor release. |
+| 7 | **Constructors** | Constructors of `@api` classes only grow at the end, by parameters with a default. Use named arguments. |
+| 8 | **Dependencies and PHP** | `openapi-contract` and `property-testing-core` are required by a caret range on one major version; moving to their next major is a major release here. Support for a newer PHP is a patch, dropping a PHP version is a major release. |
 
 ## Examples
 

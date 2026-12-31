@@ -188,8 +188,9 @@ final readonly class FormBodies
      * A JSON body draws undeclared members beside declared ones when
      * `additionalProperties` is a schema (#185). A form body does not: its
      * members arrive as text, and only declared properties are read back by
-     * their schema, so an extra is drawn only where `minProperties` needs
-     * one — as before.
+     * their schema. The rewrite loses the schema of an extra, so it is made
+     * only where none is drawn: not beside `minProperties`, a required member
+     * that is not declared, or an object that declares nothing.
      *
      * @param Schema $schema
      * @return Schema
@@ -198,7 +199,12 @@ final readonly class FormBodies
     {
         /** @var array<array-key, mixed> $properties */
         $properties = is_array($schema['properties'] ?? null) ? $schema['properties'] : [];
-        if (!is_array($schema['additionalProperties'] ?? null) || (isset($schema['minProperties']) && is_int($schema['minProperties']) && $schema['minProperties'] > count($properties))) {
+        if (!is_array($schema['additionalProperties'] ?? null) || $properties === [] || ($schema['minProperties'] ?? 0) !== 0) {
+            return $schema;
+        }
+        /** @var array<array-key, mixed> $required */
+        $required = is_array($schema['required'] ?? null) ? $schema['required'] : [];
+        if (array_diff(array_filter($required, is_string(...)), array_keys($properties)) !== []) {
             return $schema;
         }
 
