@@ -160,12 +160,69 @@ final class NullableShapesTest
         Assert::same(SchemaShape::container($schema), $schema);
     }
 
-    public function anAssertionBesideTheUnionStaysBesideIt(): void
+    #[DataProvider('foldingProvider')]
+    public function theNullBranchIsFolded(array $schema, array $expected): void
     {
-        Assert::same(
-            SchemaShape::withoutNullBranch(['minItems' => 1, 'anyOf' => [self::ITEMS, ['type' => 'null']]]),
-            ['minItems' => 1, 'anyOf' => [self::ITEMS]],
-        );
+        Assert::same(SchemaShape::withoutNullBranch($schema), $expected);
+    }
+
+    public static function foldingProvider(): iterable
+    {
+        $null = ['type' => 'null'];
+        $integer = ['type' => 'integer'];
+        $boolean = ['type' => 'boolean'];
+        yield 'annotations stay' => [['title' => 'V', 'anyOf' => [self::ITEMS, $null]], ['title' => 'V'] + self::ITEMS];
+        yield 'an assertion stays beside the union' => [['minItems' => 1, 'anyOf' => [self::ITEMS, $null]], ['minItems' => 1, 'anyOf' => [self::ITEMS]]];
+        yield 'several branches stay a union' => [['anyOf' => [$null, $integer, $boolean]], ['anyOf' => [$integer, $boolean]]];
+        yield 'a union without null' => [['anyOf' => [$integer]], ['anyOf' => [$integer]]];
+        yield 'nothing but null' => [['anyOf' => [$null]], ['anyOf' => [$null]]];
+        yield 'the second union after a plain one' => [['anyOf' => [$integer, $boolean], 'oneOf' => [$integer, $null]], ['anyOf' => [$integer, $boolean], 'oneOf' => [$integer]]];
+        yield 'both unions' => [['anyOf' => [$integer, $null], 'oneOf' => [$boolean, $null]], ['anyOf' => [$integer], 'oneOf' => [$boolean]]];
+    }
+
+    public function onlyAContainerLosesItsNull(): void
+    {
+        $scalar = ['nullable' => true, 'anyOf' => [['type' => 'integer'], ['type' => 'null']]];
+
+        Assert::same(SchemaShape::container($scalar), $scalar);
+        Assert::same(SchemaShape::container(['type' => ['null', 'object'], 'nullable' => true]), ['type' => ['object']]);
+        Assert::same(SchemaShape::container(['type' => 'array', 'nullable' => true]), ['type' => 'array']);
+    }
+
+    public function theScalarBranchesAreAListOfTheirOwn(): void
+    {
+        Assert::same(SchemaShape::scalarBranches(['anyOf' => [self::ITEMS, ['type' => 'integer'], ['type' => 'object']]]), ['anyOf' => [['type' => 'integer']]]);
+        Assert::null(SchemaShape::scalarBranches(['oneOf' => [self::ITEMS]]));
+    }
+
+    /** A `deepObject` property keeps the object of its union, and the property after it is still a list. */
+    public function aDeepObjectPropertyKeepsItsUnion(): void
+    {
+        $contract = Contract::fromArray(['openapi' => '3.1.0', 'info' => ['title' => 't', 'version' => '1'], 'paths' => ['/a' => ['post' => [
+            'operationId' => 'o',
+            'requestBody' => ['required' => true, 'content' => ['application/x-www-form-urlencoded' => [
+                'schema' => ['type' => 'object', 'required' => ['d', 'v', 'w'], 'additionalProperties' => false, 'properties' => [
+                    'd' => ['anyOf' => [['type' => 'object', 'required' => ['a'], 'additionalProperties' => false, 'properties' => ['a' => ['type' => 'integer']]], ['type' => 'integer']]],
+                    'v' => ['anyOf' => [self::ITEMS, ['type' => 'null']]],
+                    'w' => ['anyOf' => [['type' => 'array', 'minItems' => 2], ['type' => 'array', 'maxItems' => 4]]] + self::ITEMS,
+                ]],
+                'encoding' => ['d' => ['style' => 'deepObject', 'explode' => true]],
+            ]]],
+            'responses' => ['200' => ['description' => '']],
+        ]]]]);
+        $operation = $contract->operation('o');
+        $factory = new Psr17Factory();
+        $arbitrary = (new RequestCaseArbitrary())->forOperation($operation);
+        $objects = 0;
+        for ($seed = 1; $seed <= 40; ++$seed) {
+            $case = $arbitrary->generate(new Random($seed))->value;
+            $objects += (int) is_array($case['body']['value']['d']);
+
+            Assert::true(is_array($case['body']['value']['v']));
+            Assert::same($contract->validateRequest((new RequestMaterializer($factory, $factory))->materialize($operation, $case))->violations, []);
+        }
+
+        Assert::true($objects > 0 && $objects < 40);
     }
 
     public function anOptionalBodyKeepsEveryFieldOfItsOperation(): void
