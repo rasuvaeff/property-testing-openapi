@@ -429,7 +429,7 @@ witness помещается в окно, — самая частая строк
 кусает ровно один раз.
 
 `additionalPropertyForOperation()` добавляет одно необъявленное свойство в
-обязательное JSON object body со схемой `additionalProperties: false` и
+JSON object body со схемой `additionalProperties: false` и
 записывает `misuse.kind = 'additional-properties'` с именем добавленного
 свойства.
 `mediaTypeMismatchForOperation()` оставляет schema-валидное JSON body, но
@@ -446,14 +446,14 @@ fail-closed.
 type: его список частей определяется выбором генератора, а не документом. Это единственная категория, способная увидеть валидатор, который
 читает `encoding.contentType` и игнорирует его: пренебрежение ключевым словом
 fail-open, поэтому любой валидный кейс проходит в обоих случаях.
-`malformedJsonForOperation()` заменяет обязательное JSON body сырым
+`malformedJsonForOperation()` заменяет JSON body сырым
 malformed-payload (`encoding: 'raw'`) под объявленным media type и записывает
 `misuse.kind = 'json-syntax'`.
 Семь категорий значений тела — `bodyTypeMismatchForOperation()`,
 `bodyEnumMismatchForOperation()`, `bodyConstMismatchForOperation()`,
 `bodyBoundaryMismatchForOperation()`, `bodyLengthMismatchForOperation()`,
 `bodyFormatMismatchForOperation()` и `bodyPatternMismatchForOperation()` —
-перезаписывают одно верхнеуровневое свойство обязательного JSON body (или
+перезаписывают одно верхнеуровневое свойство JSON body (или
 его скалярный корень, названный `$`) значением, которое его схема доказуемо
 отвергает, теми же witness'ами, что и параметрические категории выше (плюс
 `minItems`/`maxItems` для массивов), и записывают kind параметра с
@@ -466,10 +466,13 @@ malformed-payload (`encoding: 'raw'`) под объявленным media type �
 JSON-варианте. Вложенные свойства пока не
 достигаются.
 
-Если у операции нет обязательного JSON body, эти семь категорий и
+Body не обязано быть обязательным: каждая категория, которая его ломает,
+всегда его отправляет, а отправленное body проверяется. Обязательное body нужно
+только для `missing-required`.
+
+Если у операции нет JSON body, семь категорий значений и
 `additionalPropertyForOperation()` ломают body
-`application/x-www-form-urlencoded`, обязательное или нет: misuse всегда
-отправляет форму, а отправленная форма проверяется. Цель — скалярное поле,
+`application/x-www-form-urlencoded`. Цель — скалярное поле,
 записанное одной парой, а witness — текст, как у параметра. Список, объект,
 поле с `encoding` `style: deepObject` или с `contentType` и числовое имя не
 трогаются. Форма, которая называет поля через `patternProperties`, не получает

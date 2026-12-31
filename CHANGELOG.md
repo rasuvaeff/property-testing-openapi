@@ -9,12 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - **Added:** negative cases for `application/x-www-form-urlencoded` bodies:
   type, enum, const, bounds, length, format and pattern of a scalar member, and
-  an undeclared member. The form does not have to be required. In the Stripe
-  document 165 operations have no negative case instead of 370, and those have
-  nothing to break.
+  an undeclared member.
+- **Added:** negative cases for a body that is not required. The misuse always
+  sends it. In the Stripe document 165 operations have no negative case instead
+  of 370, in the GitHub one 350 instead of 380, and none of those has a value
+  to break.
 - **Changed:** `anyForOperation()` and `negativeCoverage()` include the new
-  categories for operations with such a body, so their draws move. No other
-  operation is affected.
+  categories for operations with a form or an optional body, so their draws
+  move. No other operation is affected.
 
 ## 0.29.0 — 2026-12-31
 

@@ -423,7 +423,7 @@ cannot contradict an `enum` of integers without also contradicting the type, so
 the `enum` and `const` categories offer typed alternatives and the check picks
 the one that bites exactly once.
 
-`additionalPropertyForOperation()` adds one undeclared property to a required
+`additionalPropertyForOperation()` adds one undeclared property to a
 JSON object body whose schema sets `additionalProperties: false` and records
 `misuse.kind = 'additional-properties'` with the injected property name.
 `mediaTypeMismatchForOperation()` keeps the schema-valid JSON body but sends it
@@ -438,14 +438,14 @@ fails closed — as does a body that can travel as more than one media type,
 whose part list is a generation choice rather than a document fact. It is the only category that can see a validator reading
 `encoding.contentType` and ignoring it: neglecting the keyword is fail-open, so
 every valid case passes either way.
-`malformedJsonForOperation()` replaces the required JSON body with a raw
+`malformedJsonForOperation()` replaces the JSON body with a raw
 malformed payload (`encoding: 'raw'`) under the declared media type and records
 `misuse.kind = 'json-syntax'`.
 The seven body value categories — `bodyTypeMismatchForOperation()`,
 `bodyEnumMismatchForOperation()`, `bodyConstMismatchForOperation()`,
 `bodyBoundaryMismatchForOperation()`, `bodyLengthMismatchForOperation()`,
 `bodyFormatMismatchForOperation()` and `bodyPatternMismatchForOperation()` —
-overwrite one top-level property of the required JSON body (or its scalar
+overwrite one top-level property of the JSON body (or its scalar
 root, named `$`) with the witness its schema provably rejects, using the same
 witnesses as the parameter categories above (plus `minItems`/`maxItems` for
 arrays), and record the parameter kind with `misuse.location = 'body'` and
@@ -457,10 +457,13 @@ admitted in addition to them, not instead); and a
 body declared under several media types is mutated on its JSON alternative
 only. Nested properties are not reached yet.
 
-Where the operation has no required JSON body, these seven categories and
+A body does not have to be required: every category that breaks one always
+sends it, and a body that is sent is judged. Only `missing-required` needs a
+required body.
+
+Where the operation has no JSON body, the seven value categories and
 `additionalPropertyForOperation()` break an
-`application/x-www-form-urlencoded` body instead, required or not: the misuse
-always sends the form, and a form that is sent is judged. The target is a
+`application/x-www-form-urlencoded` body instead. The target is a
 scalar member written as one pair, and the witness is text, as in a parameter.
 A list, an object, a member with an `encoding` of `style: deepObject` or with
 a `contentType`, and a numeric name are left alone. A form that names members

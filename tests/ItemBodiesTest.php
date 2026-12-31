@@ -350,8 +350,6 @@ final class ItemBodiesTest
 
         Assert::same(array_keys((new NegativeRequestCaseArbitrary())->categoriesForOperation($operation)), ['missing-required']);
         Assert::same(array_keys((new NegativeResponseCaseArbitrary())->categoriesForOperation($operation, 200)), ['undeclared-status']);
-        $optional = self::contract([self::LINES => ['itemSchema' => self::ITEM]])->operation('POST /x');
-        Assert::same((new NegativeRequestCaseArbitrary())->categoriesForOperation($optional), []);
     }
 
     public function aJsonBodyKeepsTheMisusesBesideASequence(): void

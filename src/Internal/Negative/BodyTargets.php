@@ -71,7 +71,7 @@ final readonly class BodyTargets
             }
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body value and no form member with a constructible %s mismatch', $operation->key, $kind));
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no JSON body value and no form member with a constructible %s mismatch', $operation->key, $kind));
     }
 
     /** @return array{mediaType: non-empty-string, name: non-empty-string} */
@@ -90,7 +90,7 @@ final readonly class BodyTargets
             return ['mediaType' => $form['mediaType'], 'name' => $this->unusedPropertyName($form['schema']['properties'] ?? null)];
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON object body and no form rejecting additional properties', $operation->key));
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no JSON object body and no form rejecting additional properties', $operation->key));
     }
 
     /**
@@ -103,7 +103,7 @@ final readonly class BodyTargets
     {
         $body = $this->jsonBody($operation);
         if ($body === null) {
-            throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body for a media type mismatch', $operation->key));
+            throw new UnsupportedGeneration(sprintf('Operation "%s" has no JSON body for a media type mismatch', $operation->key));
         }
         $content = $operation->requestBody['content'] ?? null;
         if (!is_array($content)) {
@@ -151,7 +151,7 @@ final readonly class BodyTargets
             throw new UnsupportedGeneration(sprintf('Operation "%s" declares wildcard part content type "%s"; a contradicting one cannot be promised', $operation->key, $wildcard));
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required multipart body declaring a part content type', $operation->key));
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no multipart body declaring a part content type', $operation->key));
     }
 
     /**
@@ -229,7 +229,7 @@ final readonly class BodyTargets
             return $sequence['mediaType'];
         }
 
-        throw new UnsupportedGeneration(sprintf('Operation "%s" has no required JSON body for a malformed JSON case', $operation->key));
+        throw new UnsupportedGeneration(sprintf('Operation "%s" has no JSON body for a malformed JSON case', $operation->key));
     }
 
     /** @return array{mediaType: non-empty-string, definition: array<array-key, mixed>}|null */

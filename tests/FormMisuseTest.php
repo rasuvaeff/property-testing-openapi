@@ -7,8 +7,10 @@ namespace Rasuvaeff\PropertyTesting\OpenApi\Tests;
 use Nyholm\Psr7\Factory\Psr17Factory;
 use Rasuvaeff\OpenApiContract\Contract;
 use Rasuvaeff\OpenApiContract\Operation;
+use Rasuvaeff\OpenApiContract\SchemaDialect;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\BodyTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\FormTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SentBody;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\TextWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\NegativeRequestCaseArbitrary;
 use Rasuvaeff\PropertyTesting\OpenApi\RequestMaterializer;
@@ -27,6 +29,7 @@ use Testo\Test;
 #[Covers(NegativeRequestCaseArbitrary::class)]
 #[Covers(BodyTargets::class)]
 #[Covers(FormTargets::class)]
+#[Covers(SentBody::class)]
 #[Covers(TextWitness::class)]
 final class FormMisuseTest
 {
@@ -150,21 +153,51 @@ final class FormMisuseTest
         ]);
     }
 
-    /** A required JSON body keeps the misuses it had; a form takes them where there is none. */
-    public function aRequiredJsonBodyGoesFirst(): void
+    /** A JSON body takes the misuses before a form does, required or not. */
+    public function aJsonBodyGoesFirst(): void
     {
         $content = [
             self::FORM => ['schema' => ['type' => 'object', 'additionalProperties' => false, 'properties' => ['f' => ['type' => 'integer']]]],
             'application/json' => ['schema' => ['type' => 'object', 'properties' => ['j' => ['type' => 'boolean']]]],
         ];
-        $targets = new BodyTargets();
-        $required = $this->contract($content)->operation('f.post');
-        $optional = $this->contract($content, required: false)->operation('f.post');
+        foreach ([true, false] as $required) {
+            $operation = $this->contract($content, $required)->operation('f.post');
+            $categories = (new NegativeRequestCaseArbitrary())->categoriesForOperation($operation);
 
-        Assert::same($targets->bodyWitness($required, 'type')['mediaType'], 'application/json');
-        Assert::null($targets->formBody($required));
-        Assert::same($targets->bodyWitness($optional, 'type'), ['mediaType' => self::FORM, 'targets' => [['name' => 'f', 'invalid' => 'not-an-integer']]]);
-        Assert::same($targets->additionalProperty($optional)['mediaType'], self::FORM);
+            Assert::null((new BodyTargets())->formBody(SentBody::of($operation)));
+            Assert::false(isset($categories['additional-properties']));
+            Assert::same($categories['body-type']->generate(new Random(1))->value['misuse']['name'], 'j');
+        }
+    }
+
+    /** Whatever a body is, a misuse of it sends it. */
+    #[DataProvider('optionalProvider')]
+    public function anOptionalBodyIsSentAndRefused(array $content, array $kinds): void
+    {
+        $contract = $this->contract($content, required: false);
+        $operation = $contract->operation('f.post');
+        $negative = new NegativeRequestCaseArbitrary();
+        $categories = $negative->categoriesForOperation($operation);
+
+        Assert::same(array_keys($categories), $kinds);
+        $covered = array_map(static fn(array $target): string => $target['location'], $negative->coverageForOperation($operation)['covered']);
+        Assert::same(array_values(array_unique($covered)), ['body']);
+        foreach ($categories as $category) {
+            for ($seed = 1; $seed <= 15; ++$seed) {
+                $case = $category->generate(new Random($seed))->value;
+
+                Assert::true($case['body'] !== null);
+                Assert::true($this->violations($contract, $operation, $case) !== []);
+            }
+        }
+    }
+
+    public static function optionalProvider(): iterable
+    {
+        $schema = ['type' => 'object', 'required' => ['n'], 'additionalProperties' => false, 'properties' => ['n' => ['type' => 'integer', 'minimum' => 1]]];
+        yield 'json' => [['application/json' => ['schema' => $schema]], ['additional-properties', 'media-type', 'json-syntax', 'body-type', 'body-boundary']];
+        yield 'json beside a form' => [['application/json' => ['schema' => $schema], self::FORM => ['schema' => $schema]], ['additional-properties', 'media-type', 'json-syntax', 'body-type', 'body-boundary']];
+        yield 'multipart' => [['multipart/form-data' => ['schema' => $schema, 'encoding' => ['n' => ['contentType' => 'text/plain']]]], ['part-content-type']];
     }
 
     /** The media type is read without its case and parameters, past the ones before it. */
@@ -230,14 +263,37 @@ final class FormMisuseTest
         Assert::string((string) $message)->contains('request body "' . self::FORM . '"');
     }
 
+    /** Nothing but the obligation changes, and an operation without the need of it is itself. */
+    public function theOperationKeepsEverythingElse(): void
+    {
+        $operation = $this->contract([self::FORM => ['schema' => ['type' => 'object']]], required: false, extra: [
+            'summary' => 's',
+            'description' => 'd',
+            'tags' => ['t'],
+            'parameters' => [['name' => 'q', 'in' => 'query', 'schema' => ['type' => 'string']]],
+            'security' => [['key' => []]],
+        ])->operation('f.post');
+        $sent = SentBody::of($operation);
+        $expected = get_object_vars($operation);
+        $expected['requestBody'] = array_replace($expected['requestBody'], ['required' => true]);
+
+        Assert::same(get_object_vars($sent), $expected);
+        Assert::same(SentBody::of($sent), $sent);
+        $bodyless = new Operation(key: 'g', operationId: 'g', method: 'GET', path: '/g');
+        Assert::same(SentBody::of($bodyless), $bodyless);
+        $webhook = new Operation(key: 'w', operationId: null, method: 'POST', path: '', requestBody: ['content' => []], dialect: SchemaDialect::OpenApi30, webhook: 'w');
+        Assert::same([SentBody::of($webhook)->dialect, SentBody::of($webhook)->webhook], [SchemaDialect::OpenApi30, 'w']);
+    }
+
     /** @param array<string, mixed> $content */
-    private function contract(array $content, bool $required = true): Contract
+    private function contract(array $content, bool $required = true, array $extra = []): Contract
     {
         return Contract::fromArray(['openapi' => '3.1.0', 'paths' => ['/f' => ['post' => [
             'operationId' => 'f.post',
             'requestBody' => ['required' => $required, 'content' => $content],
             'responses' => ['204' => ['description' => 'ok']],
-        ]]]]);
+            ...$extra,
+        ]]], 'servers' => [['url' => 'https://api.example.test']], 'components' => ['securitySchemes' => ['key' => ['type' => 'apiKey', 'in' => 'header', 'name' => 'X-Key']]]]);
     }
 
     /**

@@ -16,6 +16,7 @@ use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\FormTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ItemTargets;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\JsonBodyWitness;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\ParameterTargets;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative\SentBody;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 
 /**
@@ -192,13 +193,14 @@ final readonly class NegativeRequestCaseArbitrary
      */
     public function additionalPropertyForOperation(Operation $operation): ArbitraryInterface
     {
-        $target = $this->bodyTargets->additionalProperty($operation);
+        $sent = SentBody::of($operation);
+        $target = $this->bodyTargets->additionalProperty($sent);
         $name = $target['name'];
         if (FormTargets::isForm($target['mediaType'])) {
             return $this->formMisuse($operation, 'additional-properties', [['name' => $name, 'invalid' => 'true']]);
         }
 
-        return $this->mutateJsonBody($operation, $target['mediaType'], static function (array $case) use ($name): array {
+        return $this->mutateJsonBody($sent, $target['mediaType'], static function (array $case) use ($name): array {
             $body = $case['body'];
             $value = $body['value'] ?? null;
             if ($body === null || !is_array($value)) {
@@ -220,6 +222,7 @@ final readonly class NegativeRequestCaseArbitrary
      */
     public function mediaTypeMismatchForOperation(Operation $operation): ArbitraryInterface
     {
+        $operation = SentBody::of($operation);
         $target = $this->bodyTargets->mediaTypeMismatch($operation);
         $invalid = $target['invalid'];
 
@@ -248,6 +251,7 @@ final readonly class NegativeRequestCaseArbitrary
      */
     public function partContentTypeMismatchForOperation(Operation $operation): ArbitraryInterface
     {
+        $operation = SentBody::of($operation);
         $target = $this->bodyTargets->partContentTypeMismatch($operation);
         $property = $target['property'];
         $invalid = $target['invalid'];
@@ -280,6 +284,7 @@ final readonly class NegativeRequestCaseArbitrary
      */
     public function malformedJsonForOperation(Operation $operation): ArbitraryInterface
     {
+        $operation = SentBody::of($operation);
         $mediaType = $this->bodyTargets->jsonSyntax($operation);
 
         // Unfiltered, unlike the other two body mutations (#97): this one
@@ -389,16 +394,17 @@ final readonly class NegativeRequestCaseArbitrary
      */
     private function bodyWitness(string $kind, Operation $operation): ArbitraryInterface
     {
-        $found = $this->bodyTargets->bodyWitness($operation, $kind);
+        $sent = SentBody::of($operation);
+        $found = $this->bodyTargets->bodyWitness($sent, $kind);
         $mediaType = $found['mediaType'];
         if (FormTargets::isForm($mediaType)) {
             return $this->formMisuse($operation, $kind, $found['targets']);
         }
         if (!MediaType::isJson($mediaType)) {
-            return $this->itemWitness($operation, $kind, $mediaType, $found['targets']);
+            return $this->itemWitness($sent, $kind, $mediaType, $found['targets']);
         }
 
-        return $this->overTargets($this->jsonCases($operation, $mediaType, withMembers: $this->namesMember($found['targets'])), $found['targets'], static function (array $target) use ($kind): \Closure {
+        return $this->overTargets($this->jsonCases($sent, $mediaType, withMembers: $this->namesMember($found['targets'])), $found['targets'], static function (array $target) use ($kind): \Closure {
             /** @var array{name: string, invalid: Witness} $target */
             $name = $target['name'];
             $invalid = $target['invalid'];
@@ -446,18 +452,16 @@ final readonly class NegativeRequestCaseArbitrary
      */
     private function formMisuse(Operation $operation, string $kind, array $targets): ArbitraryInterface
     {
-        $form = $this->bodyTargets->formBody($operation);
+        $form = $this->bodyTargets->formBody(SentBody::of($operation));
         if ($form === null) {
             throw new \LogicException('Form body expected for a form misuse');
         }
 
-        try {
-            $body = $this->forms->arbitrary($form['mediaType'], $form['schema'], $form['definition']);
-        } catch (UnsupportedGeneration $refusal) {
-            throw $refusal->inOperation($operation->key, sprintf('request body "%s"', $form['mediaType']));
-        }
+        // The valid case first: it refuses a form that cannot be generated, by name.
+        $valid = $this->valid->forOperation($operation);
+        $body = $this->forms->arbitrary($form['mediaType'], $form['schema'], $form['definition']);
         /** @var ArbitraryInterface<CaseData> $cases */
-        $cases = Gen::map(Gen::record(['case' => $this->valid->forOperation($operation), 'form' => $body]), static function (array $draw): array {
+        $cases = Gen::map(Gen::record(['case' => $valid, 'form' => $body]), static function (array $draw): array {
             /** @var array{case: CaseData, form: BodyData} $draw */
             return array_replace($draw['case'], ['body' => $draw['form']]);
         });
@@ -729,14 +733,14 @@ final readonly class NegativeRequestCaseArbitrary
             'additional-properties' => [
                 'kind' => 'additional-properties',
                 'side' => 'body',
-                'find' => fn(): array => $body($this->bodyTargets->additionalProperty($operation)['name']),
+                'find' => fn(): array => $body($this->bodyTargets->additionalProperty(SentBody::of($operation))['name']),
                 'build' => fn(): ArbitraryInterface => $this->additionalPropertyForOperation($operation),
             ],
             'media-type' => [
                 'kind' => 'media-type',
                 'side' => 'body',
                 'find' => function () use ($operation, $body): array {
-                    $this->bodyTargets->mediaTypeMismatch($operation);
+                    $this->bodyTargets->mediaTypeMismatch(SentBody::of($operation));
 
                     return $body('body');
                 },
@@ -745,14 +749,14 @@ final readonly class NegativeRequestCaseArbitrary
             'part-content-type' => [
                 'kind' => 'part-content-type',
                 'side' => 'body',
-                'find' => fn(): array => $body($this->bodyTargets->partContentTypeMismatch($operation)['property']),
+                'find' => fn(): array => $body($this->bodyTargets->partContentTypeMismatch(SentBody::of($operation))['property']),
                 'build' => fn(): ArbitraryInterface => $this->partContentTypeMismatchForOperation($operation),
             ],
             'json-syntax' => [
                 'kind' => 'json-syntax',
                 'side' => 'body',
                 'find' => function () use ($operation, $body): array {
-                    $this->bodyTargets->jsonSyntax($operation);
+                    $this->bodyTargets->jsonSyntax(SentBody::of($operation));
 
                     return $body('body');
                 },
@@ -791,7 +795,7 @@ final readonly class NegativeRequestCaseArbitrary
             'side' => 'body',
             'find' => fn(): array => array_map(
                 static fn(array $target): array => ['location' => 'body', 'name' => $target['name']],
-                $this->bodyTargets->bodyWitness($operation, $kind)['targets'],
+                $this->bodyTargets->bodyWitness(SentBody::of($operation), $kind)['targets'],
             ),
             'build' => $build,
         ];
