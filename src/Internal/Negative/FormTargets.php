@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace Rasuvaeff\PropertyTesting\OpenApi\Internal\Negative;
 
 use Rasuvaeff\OpenApiContract\Operation;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\CaseMaps;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\MediaType;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
@@ -78,10 +79,10 @@ final readonly class FormTargets
      */
     public function values(Operation $operation, array $form, string $kind): array
     {
-        $encoding = is_array($form['definition']['encoding'] ?? null) ? $form['definition']['encoding'] : [];
+        $encoding = CaseMaps::arrayOf($form['definition']['encoding'] ?? null);
         $targets = [];
         foreach (TextWitness::members($form['schema']) as ['member' => $member, 'schema' => $schema]) {
-            $configuration = is_array($encoding[$member] ?? null) ? $encoding[$member] : [];
+            $configuration = CaseMaps::arrayOf($encoding[$member] ?? null);
             // A numeric name is an `int` key, which a form cannot write.
             if (is_int(array_key_first([$member => true])) || isset($configuration['contentType']) || ($configuration['style'] ?? 'form') !== 'form') {
                 continue;
