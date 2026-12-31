@@ -103,6 +103,8 @@ final class UnionSiblingsTest
         yield 'two nullable branches of an anyOf' => [['anyOf' => [$string + ['nullable' => true], $integer + ['nullable' => true]]], ['null' => is_null(...)]];
         yield 'one nullable branch apart by a member' => [['oneOf' => [$object(['a' => $string], ['a'], ['nullable' => true]), $object(['b' => $string], ['b'])]], ['null' => is_null(...), 'a' => $only('a'), 'b' => $only('b')]];
         yield 'three branches apart by members' => [['oneOf' => [$object(['a' => $string], ['a']), $object(['b' => $string], ['b']), $object(['c' => $string], ['c'])]], ['a' => $has('a'), 'b' => $has('b'), 'c' => $has('c')]];
+        $all = ['a' => $string, 'b' => $string, 'c' => $string];
+        yield 'every branch declares what the others require' => [['oneOf' => [$object($all, ['a']), $object($all, ['b']), $object($all, ['c'])]], ['a' => $only('a'), 'b' => $only('b'), 'c' => $only('c')]];
         yield 'an empty object by a conjunction' => [['oneOf' => [['allOf' => [$object(['n' => ['type' => 'array', 'items' => $string]], ['n'])]], ['allOf' => [$object(['m' => ['type' => 'object']], ['m'])]]]], ['m' => static fn(mixed $value): bool => ($value['m'] ?? null) === []]];
         yield 'an empty object beside a union' => [['type' => 'object', 'anyOf' => [$object(['m' => ['type' => 'object']], ['m']), $object(['m' => ['type' => 'array', 'items' => $string], 'n' => $integer], ['m', 'n'])]], ['object' => static fn(mixed $value): bool => $value === ['m' => []], 'array' => $only('m', 'n')]];
 

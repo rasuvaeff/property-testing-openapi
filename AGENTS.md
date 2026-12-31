@@ -448,6 +448,14 @@ the drops (`pick()` keeps a required member whatever is dropped); in
 `FormBodies::withDeepObjects()`, the narrowing of `$defs`, which the filter
 repeats.
 
+The union wave (2026-12-31) adds, in `Definitions::levelled()`, the default of
+`$level` (nothing calls it outside the levelled mode), the spelling of the memo
+key, the value of the `closing` map, and `$level - 2` while `LEVELS` is 1; in
+`CompositionArbitraries`, one weight of a pair, one step of the conjunction
+depth, and `array_values()` over lists read by value only; in `JsonBodyEncoder`,
+which keywords of the schema reach `branchFor()`, since a typed schema has no
+other union to offer.
+
 ## The contract package is the other half of the oracle
 
 `rasuvaeff/openapi-contract` depends on nothing here, and this package depends
