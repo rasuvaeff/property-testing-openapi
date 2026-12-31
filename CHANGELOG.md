@@ -15,6 +15,12 @@ on ("Compatibility policy").
   `OperationPropertyFailed` and `UnsupportedGeneration` with its `inOperation()`,
   `ContractSuite::recordSkip()` and `ResponseCaseArbitrary::jsonBody()`. The
   exceptions, their public properties and everything documented stay as they are.
+- **Fixed:** an undeclared member of a form or a query string is drawn from
+  the schema in `additionalProperties`. Beside a `minProperties` the declared
+  members meet, a required member that is not declared, or no declared member
+  at all, its type was lost and a valid case was refused by the contract.
+- **Changed:** a `oneOf` told apart by a tag where exactly one branch admits
+  `null` may draw `null`, which is valid there; it was filtered out before.
 
 ## 0.31.0 — 2026-12-31
 
