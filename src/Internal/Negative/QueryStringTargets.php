@@ -8,6 +8,7 @@ use Rasuvaeff\OpenApiContract\Operation;
 use Rasuvaeff\OpenApiContract\SchemaDirection;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\QueryStrings;
 use Rasuvaeff\PropertyTesting\OpenApi\Internal\RequestSchemas;
+use Rasuvaeff\PropertyTesting\OpenApi\Internal\SchemaShape;
 
 /**
  * Finds what a value category can invalidate inside an `in: querystring`
@@ -89,5 +90,35 @@ final readonly class QueryStringTargets
         }
 
         return TextWitness::members($schema);
+    }
+
+    /**
+     * An undeclared member for a closed form or JSON object; `null` when the
+     * operation declares no such query string.
+     *
+     * @return array{location: 'querystring', name: string, member: string, invalid: string|bool}|null
+     */
+    public function undeclaredMember(Operation $operation): ?array
+    {
+        $parameter = QueryStrings::declaredBy($operation);
+        $encoding = $parameter === null ? 'raw' : QueryStrings::encodingOf(QueryStrings::mediaType($parameter));
+        if ($parameter === null || $encoding === 'raw') {
+            return null;
+        }
+        $schema = $this->schemas->effective($parameter['schema']);
+        if (!SchemaShape::isObject($schema) || ($schema['additionalProperties'] ?? null) !== false || ($schema['patternProperties'] ?? []) !== []) {
+            return null;
+        }
+        $name = BodyTargets::unusedPropertyName($schema['properties'] ?? null);
+
+        return ['location' => 'querystring', 'name' => $name, 'member' => $name, 'invalid' => $encoding === 'json' ? true : 'true'];
+    }
+
+    /** The parameter whose whole value is a JSON text, if the operation declares one. */
+    public function jsonParameter(Operation $operation): ?string
+    {
+        $parameter = QueryStrings::declaredBy($operation);
+
+        return $parameter !== null && QueryStrings::encodingOf(QueryStrings::mediaType($parameter)) === 'json' ? $parameter['name'] : null;
     }
 }

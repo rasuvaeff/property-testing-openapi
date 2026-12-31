@@ -186,7 +186,9 @@ Public API:
   A misuse of a body always sends it, so an optional body has them too.
   Without a JSON body these and `additionalPropertyForOperation` break an
   `application/x-www-form-urlencoded` body: a scalar member
-  written as one pair, with a text witness. Lists, objects, `deepObject` and
+  written as one pair, with a text witness. `additionalPropertyForOperation` and
+  `malformedJsonForOperation` fall back to the `querystring` parameter; OAS 3.2
+  bodies are broken in their first item or part (`misuse.name` `"0"`). Lists, objects, `deepObject` and
   `contentType` members and numeric names are left alone.
 - `UnsupportedGeneration` for unsupported schema/body/parameter input;
   `InvalidCase` (`InvalidArgumentException`) for a hand-written case that

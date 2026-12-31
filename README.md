@@ -469,6 +469,14 @@ A list, an object, a member with an `encoding` of `style: deepObject` or with
 a `contentType`, and a numeric name are left alone. A form that names members
 by `patternProperties` gets no additional property.
 
+Where no body takes them, `additionalPropertyForOperation()` and
+`malformedJsonForOperation()` break the `querystring` parameter: an undeclared
+member of a closed form or JSON object, and a JSON text that does not parse.
+In an OAS 3.2 body read item by item the undeclared member goes into the first
+item (an event stream drops one, so it has no such case), and
+`partContentTypeMismatchForOperation()` rewrites the first part of a multipart
+body read by position; `misuse.name` is `"0"` then.
+
 Resulting requests are expected to
 fail contract validation before a transport is called; other negative
 categories remain unsupported until they have their own invalidation oracle.

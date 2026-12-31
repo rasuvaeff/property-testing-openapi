@@ -14,9 +14,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   sends it. In the Stripe document 165 operations have no negative case instead
   of 370, in the GitHub one 350 instead of 380, and none of those has a value
   to break.
+- **Added:** OAS 3.2: an undeclared member and a malformed JSON text in a
+  `querystring` parameter, an undeclared member in the first item of a JSON
+  sequence, and a wrong media type of the first part of a multipart body read
+  by position.
 - **Changed:** `anyForOperation()` and `negativeCoverage()` include the new
-  categories for operations with a form or an optional body, so their draws
-  move. No other operation is affected.
+  categories, so the draws move for operations with a form, an optional body,
+  or one of the OAS 3.2 shapes above. No other operation is affected.
 
 ## 0.29.0 — 2026-12-31
 

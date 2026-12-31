@@ -179,14 +179,54 @@ final class QueryStringTest
         $all = ['type', 'enum', 'const', 'boundary', 'length', 'format', 'pattern'];
         yield 'form' => [self::FORM, $members, ['missing-required', ...$all], true];
         yield 'optional form' => [self::FORM, $members, $all, false];
-        yield 'json' => ['application/json', $members, ['missing-required', ...$all], true];
-        yield 'optional json' => ['application/json', $members, $all, false];
-        yield 'json scalar' => ['application/json', ['type' => 'integer', 'maximum' => 3], ['type', 'boundary'], false];
-        yield 'nullable json object' => ['application/json', ['type' => ['object', 'null'], 'properties' => ['n' => ['type' => 'integer']]], ['type'], false];
+        yield 'json' => ['application/json', $members, ['missing-required', ...$all, 'json-syntax'], true];
+        yield 'optional json' => ['application/json', $members, [...$all, 'json-syntax'], false];
+        yield 'closed json' => ['application/json', ['type' => 'object', 'additionalProperties' => false, 'properties' => ['s' => ['type' => 'string']]], ['type', 'additional-properties', 'json-syntax'], false];
+        yield 'closed form' => [self::FORM, ['type' => 'object', 'additionalProperties' => false, 'properties' => ['s' => ['type' => 'string', 'minLength' => 1]]], ['additional-properties'], false];
+        yield 'closed form with members named by a pattern' => [self::FORM, ['type' => 'object', 'required' => ['s'], 'additionalProperties' => false, 'patternProperties' => ['^_' => ['type' => 'string']], 'properties' => ['s' => ['type' => 'string', 'enum' => ['x']]]], ['enum'], false];
+        yield 'json scalar' => ['application/json', ['type' => 'integer', 'maximum' => 3], ['type', 'boundary', 'json-syntax'], false];
+        yield 'nullable json object' => ['application/json', ['type' => ['object', 'null'], 'properties' => ['n' => ['type' => 'integer']]], ['type', 'json-syntax'], false];
         yield 'text' => ['text/plain', ['type' => 'string', 'minLength' => 2], ['length'], false];
         yield 'text whose empty value breaks the pattern too' => ['text/plain', ['type' => 'string', 'pattern' => '^[a-z]+$'], ['pattern'], false];
         // The only value shorter than one character is no query at all.
         yield 'text with nothing to break' => ['text/plain', ['type' => 'string', 'minLength' => 1], [], false];
+    }
+
+    public function theUndeclaredMemberAndTheBrokenTextAreReported(): void
+    {
+        $schema = ['type' => 'object', 'additionalProperties' => false, 'properties' => ['s' => ['type' => 'string', 'enum' => ['x']]]];
+        $negative = new NegativeRequestCaseArbitrary();
+        $operation = $this->contract('application/json', ['schema' => $schema], required: false)->operation('q.get');
+        $extra = $negative->additionalPropertyForOperation($operation)->generate(new Random(2))->value;
+        $broken = $negative->malformedJsonForOperation($operation)->generate(new Random(2))->value;
+
+        Assert::true($extra['querystring']['value']['__openapi_extra_property__']);
+        Assert::same($extra['misuse'], ['kind' => 'additional-properties', 'location' => 'querystring', 'name' => '__openapi_extra_property__']);
+        Assert::same($broken['querystring'], ['name' => 'q', 'mediaType' => 'application/json', 'encoding' => 'raw', 'value' => '{"malformed":']);
+        Assert::same($broken['misuse'], ['kind' => 'json-syntax', 'location' => 'querystring', 'name' => 'q']);
+        Assert::same(array_slice($negative->coverageForOperation($operation)['covered'], 1), [
+            ['kind' => 'additional-properties', 'location' => 'querystring', 'name' => '__openapi_extra_property__'],
+            ['kind' => 'json-syntax', 'location' => 'querystring', 'name' => 'q'],
+        ]);
+        $form = $this->contract(self::FORM, ['schema' => $schema], required: false)->operation('q.get');
+        Assert::same($negative->additionalPropertyForOperation($form)->generate(new Random(2))->value['querystring']['value']['__openapi_extra_property__'], 'true');
+    }
+
+    /** The body takes a misuse of either kind when it can. */
+    public function aBodyGoesBeforeTheQueryString(): void
+    {
+        $content = ['application/json' => ['schema' => ['type' => 'object', 'additionalProperties' => false]]];
+        $operation = Contract::fromArray(['openapi' => '3.2.0', 'paths' => ['/q' => ['post' => [
+            'operationId' => 'q.post',
+            'parameters' => [['name' => 'q', 'in' => 'querystring', 'content' => $content]],
+            'requestBody' => ['content' => $content],
+            'responses' => ['204' => []],
+        ]]]])->operation('q.post');
+        $negative = new NegativeRequestCaseArbitrary();
+
+        Assert::same($negative->additionalPropertyForOperation($operation)->generate(new Random(1))->value['misuse']['location'], 'body');
+        Assert::same($negative->malformedJsonForOperation($operation)->generate(new Random(1))->value['misuse']['location'], 'body');
+        Assert::same(array_column($negative->coverageForOperation($operation)['covered'], 'location', 'kind')['json-syntax'], 'body');
     }
 
     public function aMisuseNamesTheMemberOrTheWholeParameter(): void
@@ -207,6 +247,7 @@ final class QueryStringTest
         Assert::same($covered($json), [
             ['kind' => 'missing-required', 'location' => 'querystring', 'name' => 'q'],
             ['kind' => 'type', 'location' => 'querystring', 'name' => 'q'],
+            ['kind' => 'json-syntax', 'location' => 'querystring', 'name' => 'q'],
         ]);
     }
 

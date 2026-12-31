@@ -344,6 +344,45 @@ final class ItemBodiesTest
         yield 'a list that stays empty' => [self::LINES, ['itemSchema' => []], ['json-syntax' => ['body']]];
     }
 
+    /** A member the item does not declare, and the media type of the first part. */
+    #[DataProvider('firstItemProvider')]
+    public function theFirstItemIsBrokenByAMemberOrAPartType(string $mediaType, array $definition, ?string $category, ?string $name): void
+    {
+        $contract = self::contract([$mediaType => $definition], required: true);
+        $operation = $contract->operation('POST /x');
+        $categories = array_intersect_key((new NegativeRequestCaseArbitrary())->categoriesForOperation($operation), ['additional-properties' => true, 'part-content-type' => true]);
+        $factory = new Psr17Factory();
+
+        Assert::same(array_keys($categories), $category === null ? [] : [$category]);
+        foreach ($categories as $arbitrary) {
+            for ($seed = 1; $seed <= 15; ++$seed) {
+                $case = $arbitrary->generate(new Random($seed))->value;
+                $violations = $contract->validateRequest((new RequestMaterializer($factory, $factory))->materialize($operation, $case))->violations;
+
+                Assert::same($case['misuse'], ['kind' => $category, 'location' => 'body', 'name' => $name]);
+                Assert::same(array_values(array_unique(array_map(static fn(Violation $violation): string => $violation->location, $violations))), ['body']);
+            }
+        }
+    }
+
+    public static function firstItemProvider(): iterable
+    {
+        $closed = ['type' => 'object', 'additionalProperties' => false, 'properties' => ['a' => ['type' => 'integer']]];
+        $extra = '__openapi_extra_property__';
+
+        yield 'a closed item' => [self::LINES, ['itemSchema' => $closed], 'additional-properties', $extra];
+        yield 'a closed item of a list' => ['application/json-seq', ['schema' => ['type' => 'array', 'items' => $closed]], 'additional-properties', $extra];
+        yield 'an open item' => [self::LINES, ['itemSchema' => ['type' => 'object']], null, null];
+        yield 'an item that is no object' => [self::LINES, ['itemSchema' => ['type' => 'integer', 'additionalProperties' => false]], null, null];
+        yield 'an item with members named by a pattern' => [self::LINES, ['itemSchema' => $closed + ['patternProperties' => ['^_' => ['type' => 'integer']]]], null, null];
+        yield 'an item with a prefix before it' => [self::LINES, ['schema' => ['prefixItems' => [['type' => 'integer']], 'items' => $closed]], null, null];
+        yield 'an event' => [self::EVENTS, ['itemSchema' => ['type' => 'object', 'additionalProperties' => false, 'properties' => ['data' => ['type' => 'string']]]], null, null];
+        yield 'a part with a declared type' => [self::MIXED, ['itemSchema' => ['type' => 'string'], 'itemEncoding' => ['contentType' => 'text/plain']], 'part-content-type', '0'];
+        yield 'a prefix part before the others' => [self::MIXED, ['itemSchema' => ['type' => 'string'], 'prefixEncoding' => [['contentType' => 'text/plain']], 'itemEncoding' => ['contentType' => 'text/csv']], 'part-content-type', '0'];
+        yield 'a part without a declared type' => [self::MIXED, ['itemSchema' => ['type' => 'string'], 'prefixEncoding' => [[]], 'itemEncoding' => ['contentType' => 'text/csv']], null, null];
+        yield 'a part of any type' => [self::MIXED, ['itemSchema' => ['type' => 'string'], 'itemEncoding' => ['contentType' => 'text/*, text/plain']], null, null];
+    }
+
     public function aSequenceNobodyReadsHasNoNegativeCase(): void
     {
         $operation = self::contract([self::LINES => []], required: true)->operation('POST /x');
